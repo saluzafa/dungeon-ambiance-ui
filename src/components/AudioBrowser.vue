@@ -5,6 +5,7 @@ import type { ActiveTrack, AudioFileEntry, AudioMeta, CollectionEntry } from '@/
 interface DirectoryBrowserEntry {
   name: string
   relativePath: string
+  isParentShortcut?: boolean
 }
 
 const props = defineProps<{
@@ -98,7 +99,17 @@ const visibleDirectories = computed<DirectoryBrowserEntry[]>(() => {
     }
   }
 
-  return Array.from(byPath.values()).sort((a, b) => a.name.localeCompare(b.name))
+  const directories = Array.from(byPath.values()).sort((a, b) => a.name.localeCompare(b.name))
+  const parentPath = resolveParentDirectoryPath(currentDirectoryPath.value)
+  if (parentPath !== null) {
+    directories.unshift({
+      name: '..',
+      relativePath: parentPath,
+      isParentShortcut: true,
+    })
+  }
+
+  return directories
 })
 
 const visibleAudioFiles = computed<AudioFileEntry[]>(() => {
@@ -152,6 +163,16 @@ function joinPath(parent: string, child: string): string {
     return normalizedParent
   }
   return `${normalizedParent}/${normalizedChild}`
+}
+
+function resolveParentDirectoryPath(path: string): string | null {
+  const normalizedPath = normalizePath(path)
+  if (!normalizedPath) {
+    return null
+  }
+  const segments = normalizedPath.split('/')
+  segments.pop()
+  return segments.join('/')
 }
 
 function audioDisplayTitle(audio: AudioFileEntry): string {
@@ -356,6 +377,9 @@ function closeContextMenus(): void {
 
 function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEvent): void {
   if (isSearchActive.value) {
+    return
+  }
+  if (directory.isParentShortcut) {
     return
   }
 
