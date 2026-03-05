@@ -658,6 +658,23 @@ export function useSoundboard() {
     }
   }
 
+  async function createCollectionSubDirectoryWithSelectedAudio(
+    collectionName: string,
+    parentDirectoryPath: string,
+    directoryName: string,
+    audioIds: string[],
+  ): Promise<void> {
+    const normalizedParentPath = normalizeRelativePath(parentDirectoryPath)
+    const normalizedDirectoryName = normalizeRelativePath(directoryName.trim())
+    if (!normalizedDirectoryName) {
+      return
+    }
+
+    await createCollectionSubDirectory(collectionName, normalizedParentPath, normalizedDirectoryName)
+    const targetDirectoryPath = joinRelativePath(normalizedParentPath, normalizedDirectoryName)
+    await moveAudioFilesToDirectory(collectionName, audioIds, targetDirectoryPath)
+  }
+
   async function renameCollectionSubDirectory(
     collectionName: string,
     directoryPath: string,
@@ -1364,6 +1381,7 @@ export function useSoundboard() {
     createCollection,
     importAudioFiles,
     createCollectionSubDirectory,
+    createCollectionSubDirectoryWithSelectedAudio,
     renameCollectionSubDirectory,
     setCollectionIcon,
     setCollectionTitle,

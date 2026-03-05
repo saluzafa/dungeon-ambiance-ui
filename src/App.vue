@@ -22,6 +22,7 @@ const {
   createCollection,
   importAudioFiles,
   createCollectionSubDirectory,
+  createCollectionSubDirectoryWithSelectedAudio,
   renameCollectionSubDirectory,
   setCollectionIcon,
   setCollectionTitle,
@@ -196,6 +197,15 @@ onBeforeUnmount(() => {
             @create-directory="
               (collectionName, parentDirectoryPath, directoryName) =>
                 createCollectionSubDirectory(collectionName, parentDirectoryPath, directoryName)
+            "
+            @create-directory-with-selected-audio="
+              (collectionName, parentDirectoryPath, directoryName, audioIds) =>
+                createCollectionSubDirectoryWithSelectedAudio(
+                  collectionName,
+                  parentDirectoryPath,
+                  directoryName,
+                  audioIds,
+                )
             "
             @rename-directory="
               (collectionName, directoryPath, newDirectoryName) =>

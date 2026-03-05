@@ -23,6 +23,12 @@ const emit = defineEmits<{
   importFiles: [collectionName: string, files: File[], targetDirectoryPath: string]
   moveAudioToDirectory: [collectionName: string, audioIds: string[], targetDirectoryPath: string]
   createDirectory: [collectionName: string, parentDirectoryPath: string, directoryName: string]
+  createDirectoryWithSelectedAudio: [
+    collectionName: string,
+    parentDirectoryPath: string,
+    directoryName: string,
+    audioIds: string[],
+  ]
   renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
 }>()
 
@@ -556,10 +562,23 @@ function createDirectory(): void {
     return
   }
 
+  const normalizedCurrentDirectoryPath = normalizePath(currentDirectoryPath.value)
+  if (selectedAudioCount.value > 1) {
+    emit(
+      'createDirectoryWithSelectedAudio',
+      props.selectedCollection.name,
+      normalizedCurrentDirectoryPath,
+      trimmed,
+      [...selectedAudioIds.value],
+    )
+    newDirectoryName.value = ''
+    return
+  }
+
   emit(
     'createDirectory',
     props.selectedCollection.name,
-    normalizePath(currentDirectoryPath.value),
+    normalizedCurrentDirectoryPath,
     trimmed,
   )
   newDirectoryName.value = ''
