@@ -180,6 +180,41 @@ async function resolveRelativeDirectoryHandle(
   return current
 }
 
+async function tryResolveRelativeDirectoryHandle(
+  rootDirHandle: FileSystemDirectoryHandle,
+  relativePath: string,
+): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    return await resolveRelativeDirectoryHandle(rootDirHandle, relativePath, false)
+  } catch {
+    return null
+  }
+}
+
+async function copyDirectoryContents(
+  sourceDirHandle: FileSystemDirectoryHandle,
+  targetDirHandle: FileSystemDirectoryHandle,
+): Promise<void> {
+  for await (const [, entry] of sourceDirHandle.entries()) {
+    if (entry.kind === 'directory') {
+      const sourceChildDirHandle = entry as FileSystemDirectoryHandle
+      const targetChildDirHandle = await targetDirHandle.getDirectoryHandle(sourceChildDirHandle.name, {
+        create: true,
+      })
+      await copyDirectoryContents(sourceChildDirHandle, targetChildDirHandle)
+      continue
+    }
+
+    if (entry.kind !== 'file') {
+      continue
+    }
+
+    const sourceFileHandle = entry as FileSystemFileHandle
+    const sourceFile = await sourceFileHandle.getFile()
+    await writeBinaryFile(targetDirHandle, sourceFileHandle.name, await sourceFile.arrayBuffer())
+  }
+}
+
 async function hasFolderPermission(
   handle: FileSystemDirectoryHandle,
   shouldRequest: boolean,
@@ -621,6 +656,80 @@ export function useSoundboard() {
     if (rootHandle.value) {
       await loadCollections(rootHandle.value)
     }
+  }
+
+  async function renameCollectionSubDirectory(
+    collectionName: string,
+    directoryPath: string,
+    newDirectoryName: string,
+  ): Promise<void> {
+    const collection = collections.value.find((item) => item.name === collectionName)
+    if (!collection) {
+      return
+    }
+
+    const normalizedDirectoryPath = normalizeRelativePath(directoryPath)
+    if (!normalizedDirectoryPath) {
+      return
+    }
+
+    const nextDirectoryName = normalizeRelativePath(newDirectoryName.trim())
+    if (!nextDirectoryName || nextDirectoryName.includes('/')) {
+      status.value = 'Directory name must be a single folder name.'
+      return
+    }
+
+    const sourceSegments = normalizedDirectoryPath.split('/')
+    const sourceLeafName = sourceSegments[sourceSegments.length - 1] ?? ''
+    if (!sourceLeafName) {
+      return
+    }
+
+    const parentDirectoryPath = sourceSegments.slice(0, -1).join('/')
+    const normalizedTargetPath = joinRelativePath(parentDirectoryPath, nextDirectoryName)
+    if (normalizedTargetPath === normalizedDirectoryPath) {
+      return
+    }
+
+    const existingTargetHandle = await tryResolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedTargetPath,
+    )
+    if (existingTargetHandle) {
+      status.value = `Directory "${nextDirectoryName}" already exists.`
+      return
+    }
+
+    const sourceDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedDirectoryPath,
+      false,
+    )
+    const parentDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      parentDirectoryPath,
+      false,
+    )
+    const targetDirHandle = await parentDirHandle.getDirectoryHandle(nextDirectoryName, { create: true })
+
+    await copyDirectoryContents(sourceDirHandle, targetDirHandle)
+    await parentDirHandle.removeEntry(sourceLeafName, { recursive: true })
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => {
+        const prefix = `${collectionName}/${normalizedDirectoryPath}/`
+        return track.audioId.startsWith(prefix)
+      })
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    status.value = `Renamed directory: /${normalizedDirectoryPath} -> /${normalizedTargetPath}`
   }
 
   async function setCollectionIcon(collectionName: string, iconFile: File | null): Promise<void> {
@@ -1254,6 +1363,7 @@ export function useSoundboard() {
     createCollection,
     importAudioFiles,
     createCollectionSubDirectory,
+    renameCollectionSubDirectory,
     setCollectionIcon,
     setCollectionTitle,
     deleteCollection,

@@ -22,6 +22,7 @@ const emit = defineEmits<{
   importFiles: [collectionName: string, files: File[], targetDirectoryPath: string]
   moveAudioToDirectory: [collectionName: string, audioId: string, targetDirectoryPath: string]
   createDirectory: [collectionName: string, parentDirectoryPath: string, directoryName: string]
+  renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
 }>()
 
 const selectedAudioId = ref<string | null>(null)
@@ -30,6 +31,7 @@ const isDropOver = ref(false)
 const dragOverDirectoryPath = ref<string | null>(null)
 const currentDirectoryPath = ref('')
 const newDirectoryName = ref('')
+const renameDirectoryName = ref('')
 
 const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
@@ -188,6 +190,7 @@ watch(
   () => {
     selectedAudioId.value = null
     currentDirectoryPath.value = ''
+    renameDirectoryName.value = ''
   },
 )
 
@@ -207,6 +210,7 @@ watch(
     const exists = props.selectedCollection.directoryPaths.some((path) => normalizePath(path) === normalizedCurrent)
     if (!exists) {
       currentDirectoryPath.value = ''
+      renameDirectoryName.value = ''
     }
   },
 )
@@ -333,6 +337,7 @@ function enterDirectory(directoryPath: string): void {
 
 function goToDirectory(directoryPath: string): void {
   currentDirectoryPath.value = normalizePath(directoryPath)
+  renameDirectoryName.value = ''
 }
 
 function goUpDirectory(): void {
@@ -344,6 +349,7 @@ function goUpDirectory(): void {
   const segments = normalizedCurrent.split('/')
   segments.pop()
   currentDirectoryPath.value = segments.join('/')
+  renameDirectoryName.value = ''
 }
 
 function createDirectory(): void {
@@ -359,6 +365,21 @@ function createDirectory(): void {
     trimmed,
   )
   newDirectoryName.value = ''
+}
+
+function renameCurrentDirectory(): void {
+  if (!props.selectedCollection) {
+    return
+  }
+
+  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+  const trimmed = renameDirectoryName.value.trim()
+  if (!normalizedCurrent || !trimmed) {
+    return
+  }
+
+  emit('renameDirectory', props.selectedCollection.name, normalizedCurrent, trimmed)
+  renameDirectoryName.value = ''
 }
 </script>
 
@@ -430,6 +451,25 @@ function createDirectory(): void {
           @click="createDirectory"
         >
           New Folder
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input
+          v-model="renameDirectoryName"
+          type="text"
+          class="w-52 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100"
+          placeholder="Rename current folder"
+          :disabled="!props.selectedCollection || isSearchActive || !currentDirectoryPath"
+          @keydown.enter.prevent="renameCurrentDirectory"
+        />
+        <button
+          type="button"
+          class="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+          :disabled="!props.selectedCollection || isSearchActive || !currentDirectoryPath || !renameDirectoryName.trim()"
+          @click="renameCurrentDirectory"
+        >
+          Rename Folder
         </button>
       </div>
     </div>
