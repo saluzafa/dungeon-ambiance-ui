@@ -72,6 +72,10 @@ function onCardDragStart(audio: AudioFileEntry, event: DragEvent): void {
   event.dataTransfer.setData('application/x-audio-id', audio.id)
 }
 
+function selectAudioForEdit(audioId: string): void {
+  selectedAudioId.value = audioId
+}
+
 function onDrop(event: DragEvent): void {
   event.preventDefault()
   isDropOver.value = false
@@ -122,28 +126,40 @@ function onDragLeave(): void {
       </div>
 
       <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-        <button
+        <article
           v-for="audio in props.selectedCollection.audioFiles"
           :key="audio.id"
-          draggable="true"
-          class="text-left rounded-xl border p-3 transition"
+          class="rounded-xl border p-3 transition"
           :class="selectedAudioId === audio.id ? 'border-cyan-400 bg-slate-700' : 'border-slate-700 bg-slate-900 hover:bg-slate-700/70'"
-          @click="emit('playAudio', audio)"
-          @dblclick="selectedAudioId = audio.id"
+          draggable="true"
           @dragstart="(event) => onCardDragStart(audio, event)"
         >
-          <div class="aspect-square rounded-lg mb-2 bg-slate-700 overflow-hidden grid place-items-center">
-            <img
-              v-if="props.audioIconUrls[audio.id]"
-              :src="props.audioIconUrls[audio.id]"
-              :alt="audio.name"
-              class="w-full h-full object-cover"
-            />
-            <span v-else class="text-xs text-slate-300 uppercase">{{ audio.metadata.category }}</span>
-          </div>
-          <div class="text-sm font-medium text-slate-100 truncate">{{ audio.name }}</div>
-          <div class="text-xs text-slate-300 mt-1">{{ audio.metadata.category }}</div>
-        </button>
+          <button
+            type="button"
+            class="w-full text-left"
+            @click="emit('playAudio', audio)"
+            @auxclick="selectAudioForEdit(audio.id)"
+          >
+            <div class="aspect-square rounded-lg mb-2 bg-slate-700 overflow-hidden grid place-items-center">
+              <img
+                v-if="props.audioIconUrls[audio.id]"
+                :src="props.audioIconUrls[audio.id]"
+                :alt="audio.name"
+                class="w-full h-full object-cover"
+              />
+              <span v-else class="text-xs text-slate-300 uppercase">{{ audio.metadata.category }}</span>
+            </div>
+            <div class="text-sm font-medium text-slate-100 truncate">{{ audio.name }}</div>
+            <div class="text-xs text-slate-300 mt-1">{{ audio.metadata.category }}</div>
+          </button>
+          <button
+            type="button"
+            class="mt-2 w-full rounded-lg border border-cyan-500/60 bg-cyan-500/10 px-2 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20"
+            @click="selectAudioForEdit(audio.id)"
+          >
+            Edit properties
+          </button>
+        </article>
       </div>
     </div>
 
