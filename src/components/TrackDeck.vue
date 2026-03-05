@@ -51,6 +51,13 @@ function onGlobalVolumeInput(event: Event): void {
   const input = event.target as HTMLInputElement
   emit('updateGlobalVolume', Number(input.value))
 }
+
+function formatSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds)) {
+    return 0
+  }
+  return Math.max(0, Math.floor(seconds))
+}
 </script>
 
 <template>
@@ -101,6 +108,9 @@ function onGlobalVolumeInput(event: Event): void {
           <div>
             <div class="text-sm text-slate-100 truncate">{{ track.title }}</div>
             <div class="text-[11px] uppercase text-slate-400">{{ track.category }}</div>
+            <div class="text-[11px] text-slate-300 mt-1">
+              {{ formatSeconds(track.currentSeconds) }}s / {{ formatSeconds(track.totalSeconds) }}s
+            </div>
           </div>
           <button
             class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-xs text-slate-100"

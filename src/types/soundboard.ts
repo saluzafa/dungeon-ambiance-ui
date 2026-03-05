@@ -35,6 +35,8 @@ export interface ActiveTrack {
   title: string
   category: AudioCategory
   volume: number
+  currentSeconds: number
+  totalSeconds: number
   audioElement: HTMLAudioElement
   sourceUrl: string
   startedAt: number

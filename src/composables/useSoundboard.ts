@@ -150,6 +150,17 @@ export function useSoundboard() {
     track.audioElement.volume = (track.volume / 100) * (globalVolume.value / 100)
   }
 
+  function syncTrackTiming(trackId: string, element: HTMLAudioElement): void {
+    const track = activeTracks.value.find((item) => item.id === trackId)
+    if (!track) {
+      return
+    }
+
+    track.currentSeconds = Math.max(0, element.currentTime || 0)
+    const duration = Number.isFinite(element.duration) ? element.duration : 0
+    track.totalSeconds = Math.max(0, duration)
+  }
+
   async function writeCollectionMeta(collection: CollectionEntry): Promise<void> {
     await writeTextFileJson(collection.dirHandle, COLLECTION_META_FILE, {
       title: collection.title,
@@ -473,10 +484,12 @@ export function useSoundboard() {
 
     const onLoadedMetadata = () => {
       element.currentTime = Math.min(boundedStart, element.duration || boundedStart)
+      syncTrackTiming(trackId, element)
       void element.play()
     }
 
     const onTimeUpdate = () => {
+      syncTrackTiming(trackId, element)
       const end = audio.metadata.trimEnd
       if (end === null || end === undefined) {
         return
@@ -522,6 +535,8 @@ export function useSoundboard() {
       } / ${getAudioDisplayTitle(audio)}`,
       category: audio.metadata.category,
       volume: trackVolume,
+      currentSeconds: boundedStart,
+      totalSeconds: 0,
       audioElement: element,
       sourceUrl,
       startedAt: Date.now(),
