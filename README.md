@@ -1,6 +1,6 @@
-# Dungeon Ambience UI
+# Dungeon Jukebox UI
 
-Local-first soundboard UI for organizing and playing ambient audio from your own filesystem.
+Local-first soundboard UI for organizing and playing audio files from your own filesystem.
 
 The app uses the browser File System Access API to work directly with a folder you choose (read/write), so collections, audio files, and metadata live on disk instead of a remote backend.
 
