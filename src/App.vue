@@ -22,6 +22,7 @@ const {
   createCollection,
   importAudioFiles,
   setCollectionIcon,
+  setCollectionTitle,
   playAudio,
   stopTrack,
   stopAllTracks,
@@ -116,6 +117,7 @@ onBeforeUnmount(() => {
         @select-collection="(name) => (selectedCollectionName = name)"
         @create-collection="(name, iconFile) => createCollection(name, iconFile)"
         @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
+        @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
       />
 
       <section class="min-h-0 grid grid-cols-12 gap-4">

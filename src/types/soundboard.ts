@@ -22,6 +22,7 @@ export interface AudioFileEntry {
 
 export interface CollectionEntry {
   name: string
+  title: string
   iconImage: string | null
   dirHandle: FileSystemDirectoryHandle
   audioDirHandle: FileSystemDirectoryHandle

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import type { CollectionEntry } from '@/types/soundboard'
 
 const props = defineProps<{
@@ -14,10 +14,14 @@ const emit = defineEmits<{
   createCollection: [name: string, iconFile: File | null]
   connectFolder: []
   updateCollectionIcon: [collectionName: string, iconFile: File | null]
+  updateCollectionTitle: [collectionName: string, title: string]
 }>()
 
 const newCollectionName = ref('')
 const newCollectionIconFile = ref<File | null>(null)
+const editingCollectionName = ref<string | null>(null)
+const editingCollectionTitle = ref('')
+const collectionTitleInputs = new Map<string, HTMLInputElement>()
 
 function onCreateCollection(): void {
   const name = newCollectionName.value.trim()
@@ -39,6 +43,35 @@ function onExistingCollectionIconChange(collectionName: string, event: Event): v
   const file = input.files?.[0] ?? null
   emit('updateCollectionIcon', collectionName, file)
   input.value = ''
+}
+
+function startCollectionTitleEdit(collection: CollectionEntry): void {
+  editingCollectionName.value = collection.name
+  editingCollectionTitle.value = collection.title
+  void nextTick(() => {
+    const input = collectionTitleInputs.get(collection.name)
+    input?.focus()
+    input?.select()
+  })
+}
+
+function cancelCollectionTitleEdit(): void {
+  editingCollectionName.value = null
+  editingCollectionTitle.value = ''
+}
+
+function commitCollectionTitleEdit(collectionName: string): void {
+  const nextTitle = editingCollectionTitle.value.trim()
+  emit('updateCollectionTitle', collectionName, nextTitle)
+  cancelCollectionTitleEdit()
+}
+
+function setCollectionTitleInput(collectionName: string, element: HTMLInputElement | null): void {
+  if (element) {
+    collectionTitleInputs.set(collectionName, element)
+    return
+  }
+  collectionTitleInputs.delete(collectionName)
 }
 </script>
 
@@ -96,10 +129,27 @@ function onExistingCollectionIconChange(collectionName: string, event: Event): v
             <img
               v-if="props.collectionIconUrls[collection.name]"
               :src="props.collectionIconUrls[collection.name]"
-              :alt="`${collection.name} icon`"
+              :alt="`${collection.title} icon`"
               class="h-6 w-6 rounded object-cover border border-slate-600 shrink-0"
             />
-            <span class="font-medium truncate">{{ collection.name }}</span>
+            <input
+              v-if="editingCollectionName === collection.name"
+              :ref="(element) => setCollectionTitleInput(collection.name, element as HTMLInputElement | null)"
+              v-model="editingCollectionTitle"
+              type="text"
+              class="w-full rounded bg-slate-700/80 border border-slate-500 px-2 py-1 text-sm font-medium"
+              @click.stop
+              @keydown.enter.prevent="commitCollectionTitleEdit(collection.name)"
+              @keydown.esc.prevent="cancelCollectionTitleEdit"
+              @blur="commitCollectionTitleEdit(collection.name)"
+            />
+            <span
+              v-else
+              class="font-medium truncate"
+              @dblclick.stop="startCollectionTitleEdit(collection)"
+            >
+              {{ collection.title }}
+            </span>
           </div>
           <span class="text-xs text-slate-300">{{ collection.audioFiles.length }} files</span>
         </div>

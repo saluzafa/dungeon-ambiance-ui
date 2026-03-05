@@ -109,7 +109,7 @@ function onDragLeave(): void {
     <header class="flex items-center justify-between gap-3">
       <div>
         <h3 class="text-xl font-semibold text-slate-100">
-          {{ props.selectedCollection?.name ?? 'Select a collection' }}
+          {{ props.selectedCollection?.title ?? 'Select a collection' }}
         </h3>
         <p class="text-sm text-slate-300">Tap to play instantly, drag cards to the track deck.</p>
       </div>

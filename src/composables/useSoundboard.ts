@@ -6,6 +6,7 @@ const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac
 const COLLECTION_META_FILE = 'collection.json'
 
 interface CollectionMeta {
+  title?: string | null
   iconImage?: string | null
 }
 
@@ -50,6 +51,11 @@ function sanitizeAudioMeta(meta: Partial<AudioMeta> | null | undefined): AudioMe
 
 function getAudioDisplayTitle(audio: AudioFileEntry): string {
   return audio.metadata.title?.trim() || audio.name
+}
+
+function getCollectionDisplayTitle(metaTitle: string | null | undefined, fallbackName: string): string {
+  const trimmed = metaTitle?.trim()
+  return trimmed && trimmed.length > 0 ? trimmed : fallbackName
 }
 
 async function getTextFileJson<T>(
@@ -146,6 +152,7 @@ export function useSoundboard() {
 
   async function writeCollectionMeta(collection: CollectionEntry): Promise<void> {
     await writeTextFileJson(collection.dirHandle, COLLECTION_META_FILE, {
+      title: collection.title,
       iconImage: collection.iconImage,
     } satisfies CollectionMeta)
   }
@@ -196,6 +203,7 @@ export function useSoundboard() {
 
       nextCollections.push({
         name: dirHandle.name,
+        title: getCollectionDisplayTitle(meta?.title, dirHandle.name),
         iconImage: meta?.iconImage ?? null,
         dirHandle,
         audioDirHandle,
@@ -308,6 +316,7 @@ export function useSoundboard() {
 
     const newCollection: CollectionEntry = {
       name: trimmed,
+      title: trimmed,
       iconImage: null,
       dirHandle,
       audioDirHandle: await ensureDirectory(dirHandle, 'audio_files', true),
@@ -372,6 +381,20 @@ export function useSoundboard() {
     }
 
     await writeCollectionMeta(collection)
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+  }
+
+  async function setCollectionTitle(collectionName: string, title: string): Promise<void> {
+    const collection = collections.value.find((item) => item.name === collectionName)
+    if (!collection) {
+      return
+    }
+
+    collection.title = getCollectionDisplayTitle(title, collection.name)
+    await writeCollectionMeta(collection)
+
     if (rootHandle.value) {
       await loadCollections(rootHandle.value)
     }
@@ -470,7 +493,10 @@ export function useSoundboard() {
     activeTracks.value.push({
       id: trackId,
       audioId: audio.id,
-      title: `${audio.collectionName} / ${getAudioDisplayTitle(audio)}`,
+      title: `${
+        collections.value.find((collection) => collection.name === audio.collectionName)?.title ??
+        audio.collectionName
+      } / ${getAudioDisplayTitle(audio)}`,
       category: audio.metadata.category,
       volume: trackVolume,
       audioElement: element,
@@ -582,6 +608,7 @@ export function useSoundboard() {
     createCollection,
     importAudioFiles,
     setCollectionIcon,
+    setCollectionTitle,
     playAudio,
     stopTrack,
     stopAllTracks,
