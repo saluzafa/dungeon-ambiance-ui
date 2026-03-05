@@ -15,6 +15,7 @@ const emit = defineEmits<{
   connectFolder: []
   updateCollectionIcon: [collectionName: string, iconFile: File | null]
   updateCollectionTitle: [collectionName: string, title: string]
+  destroyCollection: [collectionName: string]
 }>()
 
 const newCollectionName = ref('')
@@ -84,6 +85,23 @@ function commitCollectionConfigure(): void {
     emit('updateCollectionIcon', collectionName, null)
   }
 
+  closeCollectionConfigure()
+}
+
+function destroyConfiguredCollection(): void {
+  if (!configuringCollection.value) {
+    return
+  }
+
+  const collection = configuringCollection.value
+  const confirmed = window.confirm(
+    `Destroy "${collection.title}"?\n\nThis will permanently delete this collection and everything contained in it.`,
+  )
+  if (!confirmed) {
+    return
+  }
+
+  emit('destroyCollection', collection.name)
   closeCollectionConfigure()
 }
 </script>
@@ -210,7 +228,14 @@ function commitCollectionConfigure(): void {
         </button>
       </div>
 
-      <div class="pt-2 flex items-center justify-end gap-2">
+      <div class="pt-2 flex items-center justify-between gap-2">
+        <button
+          class="px-3 py-2 rounded-lg border border-rose-700 text-sm text-rose-200 hover:bg-rose-950/40"
+          @click="destroyConfiguredCollection"
+        >
+          Destroy collection
+        </button>
+
         <button
           class="px-3 py-2 rounded-lg border border-slate-600 text-sm text-slate-100 hover:bg-slate-800"
           @click="closeCollectionConfigure"

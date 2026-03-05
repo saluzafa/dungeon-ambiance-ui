@@ -400,6 +400,29 @@ export function useSoundboard() {
     }
   }
 
+  async function deleteCollection(collectionName: string): Promise<void> {
+    if (!rootHandle.value) {
+      throw new Error('No root folder connected')
+    }
+
+    const collection = collections.value.find((item) => item.name === collectionName)
+    if (!collection) {
+      return
+    }
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => track.audioId.startsWith(`${collectionName}/`))
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    const collectionsDir = await ensureDirectory(rootHandle.value, 'collections', true)
+    await collectionsDir.removeEntry(collectionName, { recursive: true })
+    await loadCollections(rootHandle.value)
+    status.value = `Deleted collection: ${collection.title}`
+  }
+
   function stopTrack(trackId: string): void {
     const track = activeTracks.value.find((item) => item.id === trackId)
     if (!track) {
@@ -609,6 +632,7 @@ export function useSoundboard() {
     importAudioFiles,
     setCollectionIcon,
     setCollectionTitle,
+    deleteCollection,
     playAudio,
     stopTrack,
     stopAllTracks,
