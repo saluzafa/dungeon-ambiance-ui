@@ -133,7 +133,7 @@ function onDragLeave(): void {
         Create or select a collection to view audio files.
       </div>
 
-      <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+      <div v-else class="grid grid-cols-8 gap-3">
         <article
           v-for="audio in props.selectedCollection.audioFiles"
           :key="audio.id"

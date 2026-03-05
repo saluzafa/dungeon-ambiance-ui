@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
   <main class="min-h-screen w-full bg-[radial-gradient(circle_at_top,_#1f2a44_0%,_#0b1020_45%,_#05070f_100%)] text-slate-100 p-4 md:p-6">
     <div
       v-if="hasRootFolder"
-      class="mx-auto w-full max-w-[1280px] h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4"
+      class="mx-auto w-full grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4"
     >
       <CollectionSidebar
         :collections="collections"
