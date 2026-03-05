@@ -24,6 +24,7 @@ const {
   createCollectionSubDirectory,
   createCollectionSubDirectoryWithSelectedAudio,
   renameCollectionSubDirectory,
+  moveCollectionSubDirectory,
   deleteCollectionSubDirectory,
   setCollectionIcon,
   setCollectionTitle,
@@ -274,6 +275,10 @@ onBeforeUnmount(() => {
               @rename-directory="
               (collectionName, directoryPath, newDirectoryName) =>
                 renameCollectionSubDirectory(collectionName, directoryPath, newDirectoryName)
+            "
+              @move-directory="
+              (collectionName, directoryPath, targetParentDirectoryPath) =>
+                moveCollectionSubDirectory(collectionName, directoryPath, targetParentDirectoryPath)
             "
               @delete-directory="
               (collectionName, directoryPath) =>

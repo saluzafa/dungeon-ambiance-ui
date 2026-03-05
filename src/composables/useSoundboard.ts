@@ -749,6 +749,86 @@ export function useSoundboard() {
     status.value = `Renamed directory: /${normalizedDirectoryPath} -> /${normalizedTargetPath}`
   }
 
+  async function moveCollectionSubDirectory(
+    collectionName: string,
+    directoryPath: string,
+    targetParentDirectoryPath: string,
+  ): Promise<void> {
+    const collection = collections.value.find((item) => item.name === collectionName)
+    if (!collection) {
+      return
+    }
+
+    const normalizedDirectoryPath = normalizeRelativePath(directoryPath)
+    const normalizedTargetParentPath = normalizeRelativePath(targetParentDirectoryPath)
+    if (!normalizedDirectoryPath) {
+      return
+    }
+
+    const sourceSegments = normalizedDirectoryPath.split('/')
+    const sourceLeafName = sourceSegments[sourceSegments.length - 1] ?? ''
+    if (!sourceLeafName) {
+      return
+    }
+
+    const sourceParentPath = sourceSegments.slice(0, -1).join('/')
+    const normalizedTargetPath = joinRelativePath(normalizedTargetParentPath, sourceLeafName)
+    if (normalizedTargetPath === normalizedDirectoryPath) {
+      return
+    }
+
+    if (
+      normalizedTargetParentPath === normalizedDirectoryPath ||
+      normalizedTargetParentPath.startsWith(`${normalizedDirectoryPath}/`)
+    ) {
+      status.value = 'Cannot move a folder into itself or one of its subfolders.'
+      return
+    }
+
+    const existingTargetHandle = await tryResolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedTargetPath,
+    )
+    if (existingTargetHandle) {
+      status.value = `Directory "${sourceLeafName}" already exists in /${normalizedTargetParentPath || ''}`
+      return
+    }
+
+    const sourceDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedDirectoryPath,
+      false,
+    )
+    const sourceParentDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      sourceParentPath,
+      false,
+    )
+    const targetParentDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedTargetParentPath,
+      false,
+    )
+    const targetDirHandle = await targetParentDirHandle.getDirectoryHandle(sourceLeafName, { create: true })
+
+    await copyDirectoryContents(sourceDirHandle, targetDirHandle)
+    await sourceParentDirHandle.removeEntry(sourceLeafName, { recursive: true })
+
+    const sourcePrefix = `${collectionName}/${normalizedDirectoryPath}/`
+    const activeTrackIds = activeTracks.value
+      .filter((track) => track.audioId.startsWith(sourcePrefix))
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    status.value = `Moved directory: /${normalizedDirectoryPath} -> /${normalizedTargetPath}`
+  }
+
   async function deleteCollectionSubDirectory(
     collectionName: string,
     directoryPath: string,
@@ -1429,6 +1509,7 @@ export function useSoundboard() {
     createCollectionSubDirectory,
     createCollectionSubDirectoryWithSelectedAudio,
     renameCollectionSubDirectory,
+    moveCollectionSubDirectory,
     deleteCollectionSubDirectory,
     setCollectionIcon,
     setCollectionTitle,

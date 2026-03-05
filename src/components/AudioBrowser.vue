@@ -32,6 +32,7 @@ const emit = defineEmits<{
   ]
   renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
   deleteDirectory: [collectionName: string, directoryPath: string]
+  moveDirectory: [collectionName: string, directoryPath: string, targetParentDirectoryPath: string]
   updateCurrentDirectoryPath: [directoryPath: string]
 }>()
 
@@ -316,6 +317,22 @@ function onCardDragStart(audio: AudioFileEntry, event: DragEvent): void {
   event.dataTransfer.setData('application/x-audio-ids', JSON.stringify(audioIds))
 }
 
+function onDirectoryCardDragStart(directory: DirectoryBrowserEntry, event: DragEvent): void {
+  if (directory.isParentShortcut || !event.dataTransfer) {
+    event.preventDefault()
+    return
+  }
+
+  const normalizedPath = normalizePath(directory.relativePath)
+  if (!normalizedPath) {
+    event.preventDefault()
+    return
+  }
+
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('application/x-directory-path', normalizedPath)
+}
+
 function selectAudioForEdit(audioId: string): void {
   selectedAudioId.value = audioId
 }
@@ -419,14 +436,15 @@ function onDirectoryDragOver(directoryPath: string, event: DragEvent): void {
   const isAudioCardDrag = Boolean(
     types?.includes('application/x-audio-id') || types?.includes('application/x-audio-ids'),
   )
+  const isDirectoryDrag = Boolean(types?.includes('application/x-directory-path'))
   const isFileDrag = Boolean(types?.includes('Files'))
-  if (!isAudioCardDrag && !isFileDrag) {
+  if (!isAudioCardDrag && !isDirectoryDrag && !isFileDrag) {
     return
   }
   event.preventDefault()
   event.stopPropagation()
   if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = isAudioCardDrag ? 'move' : 'copy'
+    event.dataTransfer.dropEffect = isFileDrag ? 'copy' : 'move'
   }
   dragOverDirectoryPath.value = normalizePath(directoryPath)
 }
@@ -471,6 +489,20 @@ function onDirectoryDrop(directoryPath: string, event: DragEvent): void {
       normalizePath(directoryPath),
     )
     clearAudioSelection()
+    return
+  }
+
+  const sourceDirectoryPath = normalizePath(
+    event.dataTransfer.getData('application/x-directory-path'),
+  )
+  if (sourceDirectoryPath) {
+    const targetParentDirectoryPath = normalizePath(directoryPath)
+    emit(
+      'moveDirectory',
+      props.selectedCollection.name,
+      sourceDirectoryPath,
+      targetParentDirectoryPath,
+    )
     return
   }
 
@@ -821,6 +853,8 @@ watch(
           @dragover="(event) => onDirectoryDragOver(directory.relativePath, event)"
           @dragleave="() => onDirectoryDragLeave(directory.relativePath)"
           @drop="(event) => onDirectoryDrop(directory.relativePath, event)"
+          :draggable="!directory.isParentShortcut"
+          @dragstart="(event) => onDirectoryCardDragStart(directory, event)"
           @contextmenu="(event) => onDirectoryContextMenu(directory, event)"
         >
           <button
