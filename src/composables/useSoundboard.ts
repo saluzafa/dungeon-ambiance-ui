@@ -749,6 +749,52 @@ export function useSoundboard() {
     status.value = `Renamed directory: /${normalizedDirectoryPath} -> /${normalizedTargetPath}`
   }
 
+  async function deleteCollectionSubDirectory(
+    collectionName: string,
+    directoryPath: string,
+  ): Promise<void> {
+    const collection = collections.value.find((item) => item.name === collectionName)
+    if (!collection) {
+      return
+    }
+
+    const normalizedDirectoryPath = normalizeRelativePath(directoryPath)
+    if (!normalizedDirectoryPath) {
+      return
+    }
+
+    const directorySegments = normalizedDirectoryPath.split('/')
+    const directoryName = directorySegments[directorySegments.length - 1] ?? ''
+    if (!directoryName) {
+      return
+    }
+
+    const parentDirectoryPath = directorySegments.slice(0, -1).join('/')
+    const parentDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      parentDirectoryPath,
+      false,
+    )
+
+    await parentDirHandle.removeEntry(directoryName, { recursive: true })
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => {
+        const prefix = `${collectionName}/${normalizedDirectoryPath}/`
+        return track.audioId.startsWith(prefix)
+      })
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    status.value = `Deleted directory: /${normalizedDirectoryPath}`
+  }
+
   async function setCollectionIcon(collectionName: string, iconFile: File | null): Promise<void> {
     const collection = collections.value.find((item) => item.name === collectionName)
     if (!collection) {
@@ -1383,6 +1429,7 @@ export function useSoundboard() {
     createCollectionSubDirectory,
     createCollectionSubDirectoryWithSelectedAudio,
     renameCollectionSubDirectory,
+    deleteCollectionSubDirectory,
     setCollectionIcon,
     setCollectionTitle,
     deleteCollection,

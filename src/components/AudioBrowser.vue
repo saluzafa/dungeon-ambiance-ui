@@ -30,6 +30,7 @@ const emit = defineEmits<{
     audioIds: string[],
   ]
   renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
+  deleteDirectory: [collectionName: string, directoryPath: string]
 }>()
 
 const selectedAudioId = ref<string | null>(null)
@@ -484,7 +485,7 @@ function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEv
   event.stopPropagation()
 
   const menuWidth = 170
-  const menuHeight = 52
+  const menuHeight = 92
   const padding = 8
   const clampedX = Math.max(0, Math.min(event.clientX, window.innerWidth - menuWidth - padding))
   const clampedY = Math.max(0, Math.min(event.clientY, window.innerHeight - menuHeight - padding))
@@ -516,6 +517,24 @@ function renameDirectoryFromContextMenu(): void {
   }
 
   emit('renameDirectory', props.selectedCollection.name, selectedDirectory.directoryPath, trimmed)
+}
+
+function deleteDirectoryFromContextMenu(): void {
+  if (!props.selectedCollection || !directoryContextMenu.value) {
+    return
+  }
+
+  const selectedDirectory = directoryContextMenu.value
+  closeDirectoryContextMenu()
+
+  const shouldDelete = window.confirm(
+    `Delete folder "/${selectedDirectory.directoryPath}"?\n\nThis will permanently remove this folder and all files/subfolders inside it.`,
+  )
+  if (!shouldDelete) {
+    return
+  }
+
+  emit('deleteDirectory', props.selectedCollection.name, selectedDirectory.directoryPath)
 }
 
 function onAudioContextMenu(audio: AudioFileEntry, event: MouseEvent): void {
@@ -863,6 +882,13 @@ watch(
           @click="renameDirectoryFromContextMenu"
         >
           Rename
+        </button>
+        <button
+          type="button"
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-rose-200 hover:bg-rose-500/20"
+          @click="deleteDirectoryFromContextMenu"
+        >
+          Delete
         </button>
       </div>
     </div>
