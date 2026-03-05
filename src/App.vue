@@ -26,9 +26,11 @@ const {
   stopAllTracks,
   updateAudioMeta,
   setAudioIcon,
+  resolveCollectionIconUrl,
   resolveAudioIconUrl,
 } = useSoundboard()
 
+const collectionIconUrls = ref<Record<string, string>>({})
 const audioIconUrls = ref<Record<string, string>>({})
 
 const rootFolderName = computed(() => rootHandle.value?.name ?? null)
@@ -50,9 +52,33 @@ async function refreshAudioIconUrls(): Promise<void> {
   audioIconUrls.value = next
 }
 
+async function refreshCollectionIconUrls(): Promise<void> {
+  for (const url of Object.values(collectionIconUrls.value)) {
+    URL.revokeObjectURL(url)
+  }
+
+  const next: Record<string, string> = {}
+  for (const collection of collections.value) {
+    const url = await resolveCollectionIconUrl(collection)
+    if (url) {
+      next[collection.name] = url
+    }
+  }
+
+  collectionIconUrls.value = next
+}
+
 onMounted(async () => {
   await tryRestoreLastFolder()
 })
+
+watch(
+  () => collections.value.map((collection) => `${collection.name}-${collection.iconImage}`).join('|'),
+  async () => {
+    await refreshCollectionIconUrls()
+  },
+  { immediate: true },
+)
 
 watch(
   () => allAudioFiles.value.map((audio) => `${audio.id}-${audio.metadata.iconImage}`).join('|'),
@@ -63,6 +89,9 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  for (const url of Object.values(collectionIconUrls.value)) {
+    URL.revokeObjectURL(url)
+  }
   for (const url of Object.values(audioIconUrls.value)) {
     URL.revokeObjectURL(url)
   }
@@ -77,6 +106,7 @@ onBeforeUnmount(() => {
     >
       <CollectionSidebar
         :collections="collections"
+        :collection-icon-urls="collectionIconUrls"
         :selected-collection-name="selectedCollectionName"
         :root-folder-name="rootFolderName"
         @connect-folder="connectFolder"

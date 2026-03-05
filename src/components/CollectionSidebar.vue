@@ -4,6 +4,7 @@ import type { CollectionEntry } from '@/types/soundboard'
 
 const props = defineProps<{
   collections: CollectionEntry[]
+  collectionIconUrls: Record<string, string>
   selectedCollectionName: string | null
   rootFolderName: string | null
 }>()
@@ -91,7 +92,15 @@ function onExistingCollectionIconChange(collectionName: string, event: Event): v
         @click="emit('selectCollection', collection.name)"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="font-medium truncate">{{ collection.name }}</span>
+          <div class="min-w-0 flex items-center gap-2">
+            <img
+              v-if="props.collectionIconUrls[collection.name]"
+              :src="props.collectionIconUrls[collection.name]"
+              :alt="`${collection.name} icon`"
+              class="h-6 w-6 rounded object-cover border border-slate-600 shrink-0"
+            />
+            <span class="font-medium truncate">{{ collection.name }}</span>
+          </div>
           <span class="text-xs text-slate-300">{{ collection.audioFiles.length }} files</span>
         </div>
         <label class="mt-2 block text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer">
