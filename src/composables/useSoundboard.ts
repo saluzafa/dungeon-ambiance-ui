@@ -611,7 +611,6 @@ export function useSoundboard() {
 
   async function playAudio(audio: AudioFileEntry): Promise<void> {
     if (
-      audio.metadata.category === 'music' &&
       activeTracks.value.some((track) => track.audioId === audio.id)
     ) {
       return

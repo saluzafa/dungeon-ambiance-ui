@@ -106,7 +106,7 @@ function formatSeconds(seconds: number): number {
       >
         <div class="flex items-center justify-between gap-2">
           <div>
-            <div class="text-sm text-slate-100 truncate">{{ track.title }}</div>
+            <div class="text-sm text-slate-100 truncate w-[80%] block">{{ track.title }}</div>
             <div class="text-[11px] uppercase text-slate-400">{{ track.category }}</div>
             <div class="text-[11px] text-slate-300 mt-1">
               {{ formatSeconds(track.currentSeconds) }}s / {{ formatSeconds(track.totalSeconds) }}s
