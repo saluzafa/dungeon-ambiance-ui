@@ -80,6 +80,10 @@ function selectAudioForEdit(audioId: string): void {
   selectedAudioId.value = audioId
 }
 
+function closeAudioProperties(): void {
+  selectedAudioId.value = null
+}
+
 function onDrop(event: DragEvent): void {
   event.preventDefault()
   isDropOver.value = false
@@ -170,10 +174,19 @@ function onDragLeave(): void {
     <div v-if="selectedAudio" class="rounded-xl border border-slate-700 bg-slate-900/80 p-3 grid grid-cols-2 gap-3 text-sm text-slate-100">
       <div class="col-span-2 flex items-center justify-between">
         <p class="font-semibold truncate">Edit: {{ audioDisplayTitle(selectedAudio) }}</p>
-        <label class="text-xs text-cyan-300 cursor-pointer">
-          Change icon
-          <input type="file" accept="image/*" class="hidden" @change="onSelectedAudioIconChange" />
-        </label>
+        <div class="flex items-center gap-3">
+          <label class="text-xs text-cyan-300 cursor-pointer">
+            Change icon
+            <input type="file" accept="image/*" class="hidden" @change="onSelectedAudioIconChange" />
+          </label>
+          <button
+            type="button"
+            class="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            @click="closeAudioProperties"
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       <label class="col-span-2 space-y-1">
