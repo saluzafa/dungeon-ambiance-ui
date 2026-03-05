@@ -110,12 +110,7 @@ function commitCollectionConfigure(): void {
         v-model="newCollectionName"
         class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm"
         placeholder="Collection name"
-      />
-      <input
-        type="file"
-        accept="image/*"
-        class="w-full text-xs text-slate-200"
-        @change="onCollectionIconChange"
+        @keydown.enter="onCreateCollection"
       />
       <button
         class="w-full px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-semibold text-sm"
