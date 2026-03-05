@@ -33,6 +33,7 @@ const {
   updateAudioMeta,
   setAudioIcon,
   deleteAudioFile,
+  moveAudioToDirectory,
   moveAudioToCollection,
   resolveCollectionIconUrl,
   resolveAudioIconUrl,
@@ -185,6 +186,10 @@ onBeforeUnmount(() => {
             @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
             @delete-audio="(audioId) => deleteAudioFile(audioId)"
             @import-files="(collectionName, files, targetDirectoryPath) => importAudioFiles(collectionName, files, targetDirectoryPath)"
+            @move-audio-to-directory="
+              (collectionName, audioId, targetDirectoryPath) =>
+                moveAudioToDirectory(collectionName, audioId, targetDirectoryPath)
+            "
             @create-directory="
               (collectionName, parentDirectoryPath, directoryName) =>
                 createCollectionSubDirectory(collectionName, parentDirectoryPath, directoryName)

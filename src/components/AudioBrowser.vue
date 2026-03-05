@@ -20,6 +20,7 @@ const emit = defineEmits<{
   setAudioIcon: [audioId: string, file: File | null]
   deleteAudio: [audioId: string]
   importFiles: [collectionName: string, files: File[], targetDirectoryPath: string]
+  moveAudioToDirectory: [collectionName: string, audioId: string, targetDirectoryPath: string]
   createDirectory: [collectionName: string, parentDirectoryPath: string, directoryName: string]
 }>()
 
@@ -279,11 +280,17 @@ function onDragLeave(): void {
 }
 
 function onDirectoryDragOver(directoryPath: string, event: DragEvent): void {
-  if (!event.dataTransfer?.files?.length) {
+  const types = event.dataTransfer?.types
+  const isAudioCardDrag = Boolean(types?.includes('application/x-audio-id'))
+  const isFileDrag = Boolean(types?.includes('Files'))
+  if (!isAudioCardDrag && !isFileDrag) {
     return
   }
   event.preventDefault()
   event.stopPropagation()
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = isAudioCardDrag ? 'move' : 'copy'
+  }
   dragOverDirectoryPath.value = normalizePath(directoryPath)
 }
 
@@ -298,11 +305,25 @@ function onDirectoryDrop(directoryPath: string, event: DragEvent): void {
   event.stopPropagation()
   dragOverDirectoryPath.value = null
   isDropOver.value = false
-  if (!props.selectedCollection || !event.dataTransfer?.files?.length) {
+  if (!props.selectedCollection || !event.dataTransfer) {
+    return
+  }
+
+  const audioId = event.dataTransfer.getData('application/x-audio-id')
+  if (audioId) {
+    emit(
+      'moveAudioToDirectory',
+      props.selectedCollection.name,
+      audioId,
+      normalizePath(directoryPath),
+    )
+    return
+  }
+
+  if (!event.dataTransfer.files?.length) {
     return
   }
   const files = Array.from(event.dataTransfer.files)
-  console.log('Files dropped:', files.length)
   emit('importFiles', props.selectedCollection.name, files, normalizePath(directoryPath))
 }
 

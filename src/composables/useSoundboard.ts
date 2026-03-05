@@ -1038,6 +1038,93 @@ export function useSoundboard() {
     status.value = `Deleted audio file: ${getAudioDisplayTitle(audio)}`
   }
 
+  async function moveAudioToDirectory(
+    collectionName: string,
+    audioId: string,
+    targetDirectoryPath: string,
+  ): Promise<void> {
+    const collection = collections.value.find((entry) => entry.name === collectionName)
+    const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
+    if (!collection || !audio) {
+      return
+    }
+    if (audio.collectionName !== collectionName) {
+      return
+    }
+
+    const normalizedTargetPath = normalizeRelativePath(targetDirectoryPath)
+    const normalizedCurrentPath = normalizeRelativePath(audio.relativePath)
+    if (normalizedTargetPath === normalizedCurrentPath) {
+      return
+    }
+
+    const targetAudioDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedTargetPath,
+      true,
+    )
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => track.audioId === audioId)
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    const sourceAudioFile = await audio.fileHandle.getFile()
+    const targetAudioName = await uniqueFileName(targetAudioDirHandle, audio.name)
+    await writeBinaryFile(
+      targetAudioDirHandle,
+      targetAudioName,
+      await sourceAudioFile.arrayBuffer(),
+    )
+
+    const nextMeta = { ...audio.metadata }
+    if (audio.metadata.iconImage) {
+      try {
+        const sourceIconHandle = await audio.audioDirHandle.getFileHandle(audio.metadata.iconImage)
+        const sourceIconFile = await sourceIconHandle.getFile()
+        const targetIconName = await uniqueFileName(targetAudioDirHandle, audio.metadata.iconImage)
+        await writeBinaryFile(
+          targetAudioDirHandle,
+          targetIconName,
+          await sourceIconFile.arrayBuffer(),
+        )
+        nextMeta.iconImage = targetIconName
+      } catch {
+        nextMeta.iconImage = null
+      }
+    }
+
+    const targetMetaFileName = metadataFileNameForAudio(targetAudioName)
+    await writeTextFileJson(targetAudioDirHandle, targetMetaFileName, nextMeta)
+
+    try {
+      await audio.audioDirHandle.removeEntry(audio.name)
+    } catch {
+      // no-op; file may have been removed already
+    }
+    try {
+      await audio.audioDirHandle.removeEntry(audio.metadataFileName)
+    } catch {
+      // no-op; metadata file may have been removed already
+    }
+    if (audio.metadata.iconImage) {
+      try {
+        await audio.audioDirHandle.removeEntry(audio.metadata.iconImage)
+      } catch {
+        // no-op; icon file may have been removed already
+      }
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    const targetLabel = normalizedTargetPath ? `/${normalizedTargetPath}` : '/'
+    status.value = `Moved audio file: ${getAudioDisplayTitle(audio)} -> ${targetLabel}`
+  }
+
   async function moveAudioToCollection(audioId: string, targetCollectionName: string): Promise<void> {
     const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
     const targetCollection = collections.value.find((entry) => entry.name === targetCollectionName)
@@ -1178,6 +1265,7 @@ export function useSoundboard() {
     updateAudioMeta,
     setAudioIcon,
     deleteAudioFile,
+    moveAudioToDirectory,
     moveAudioToCollection,
     resolveCollectionIconUrl,
     resolveAudioIconUrl,
