@@ -104,7 +104,7 @@ function formatSeconds(seconds: number): number {
         :key="track.id"
         class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
       >
-        <div class="flex items-center justify-between gap-2">
+        <div class="mb-2">
           <div>
             <div class="text-sm text-slate-100 truncate w-[80%] block">{{ track.title }}</div>
             <div class="text-[11px] uppercase text-slate-400">{{ track.category }}</div>
@@ -112,26 +112,30 @@ function formatSeconds(seconds: number): number {
               {{ formatSeconds(track.currentSeconds) }}s / {{ formatSeconds(track.totalSeconds) }}s
             </div>
           </div>
+        </div>
+        <div class="mb-2">
+          <label class="mt-2 flex items-center justify-between text-xs text-slate-300 mb-1">
+            <span>Track Volume</span>
+            <span>{{ track.volume }}%</span>
+          </label>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            class="w-full accent-cyan-400"
+            :value="track.volume"
+            @input="(event) => onTrackVolumeInput(track.id, event)"
+          />
+        </div>
+        <div class="flex items-center justify-between">
           <button
-            class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-xs text-slate-100"
+            class="block w-full px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-sm text-slate-100"
             @click="emit('stopTrack', track.id)"
           >
             Stop
           </button>
         </div>
-        <label class="mt-2 flex items-center justify-between text-xs text-slate-300 mb-1">
-          <span>Track Volume</span>
-          <span>{{ track.volume }}%</span>
-        </label>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          class="w-full accent-cyan-400"
-          :value="track.volume"
-          @input="(event) => onTrackVolumeInput(track.id, event)"
-        />
       </article>
     </div>
   </section>
