@@ -176,6 +176,7 @@ onBeforeUnmount(() => {
         <div class="col-span-9">
           <AudioBrowser
             :selected-collection="selectedCollection"
+            :all-collections="collections"
             :audio-icon-urls="audioIconUrls"
             :active-tracks="activeTracks"
             @play-audio="playAudio"

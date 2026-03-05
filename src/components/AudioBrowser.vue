@@ -4,6 +4,7 @@ import type { ActiveTrack, AudioFileEntry, AudioMeta, CollectionEntry } from '@/
 
 const props = defineProps<{
   selectedCollection: CollectionEntry | null
+  allCollections: CollectionEntry[]
   audioIconUrls: Record<string, string>
   activeTracks: ActiveTrack[]
 }>()
@@ -17,11 +18,24 @@ const emit = defineEmits<{
 }>()
 
 const selectedAudioId = ref<string | null>(null)
+const searchQuery = ref('')
 const isDropOver = ref(false)
 
-const selectedAudio = computed(() =>
-  props.selectedCollection?.audioFiles.find((audio) => audio.id === selectedAudioId.value) ?? null,
-)
+const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
+const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
+const filteredAudioFiles = computed(() => {
+  if (!isSearchActive.value) {
+    return props.selectedCollection?.audioFiles ?? []
+  }
+
+  const query = searchQuery.value.trim().toLowerCase()
+  return allAudioFiles.value.filter((audio) => {
+    const title = audioDisplayTitle(audio).toLowerCase()
+    const collectionName = audio.collectionName.toLowerCase()
+    return title.includes(query) || audio.name.toLowerCase().includes(query) || collectionName.includes(query)
+  })
+})
+const selectedAudio = computed(() => allAudioFiles.value.find((audio) => audio.id === selectedAudioId.value) ?? null)
 const playingAudioIds = computed(() => new Set(props.activeTracks.map((track) => track.audioId)))
 
 function audioDisplayTitle(audio: AudioFileEntry): string {
@@ -51,6 +65,11 @@ function onSelectedAudioIconChange(event: Event): void {
     return
   }
   onAudioIconChange(selectedAudio.value.id, event)
+}
+
+function resolveCollectionTitle(collectionName: string): string {
+  const collection = props.allCollections.find((entry) => entry.name === collectionName)
+  return collection?.title ?? collectionName
 }
 
 watch(
@@ -130,12 +149,18 @@ function onDragLeave(): void {
 <template>
   <section class="bg-slate-800/90 rounded-2xl border border-slate-700 p-4 flex flex-col gap-4">
     <header class="flex items-center justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-xl font-semibold text-slate-100">
           {{ props.selectedCollection?.title ?? 'Select a collection' }}
         </h3>
         <p class="text-sm text-slate-300">Tap to play instantly, drag cards to the track deck.</p>
       </div>
+      <input
+        v-model="searchQuery"
+        type="search"
+        class="w-64 max-w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100"
+        placeholder="Search audio in all collections"
+      />
       <label class="px-3 py-2 rounded-lg bg-indigo-400 hover:bg-indigo-300 text-slate-900 text-sm font-semibold cursor-pointer">
         Import Audio
         <input type="file" accept="audio/*" multiple class="hidden" @change="onImportChange" />
@@ -150,15 +175,15 @@ function onDragLeave(): void {
       @dragleave="onDragLeave"
     >
       <div
-        v-if="!props.selectedCollection"
+        v-if="!props.selectedCollection && !isSearchActive"
         class="h-full grid place-items-center text-slate-400 text-sm"
       >
         Create or select a collection to view audio files.
       </div>
 
-      <div v-else class="grid grid-cols-6 gap-3">
+      <div v-else-if="filteredAudioFiles.length > 0" class="grid grid-cols-6 gap-3">
         <article
-          v-for="audio in props.selectedCollection.audioFiles"
+          v-for="audio in filteredAudioFiles"
           :key="audio.id"
           class="rounded-xl border p-3 transition-all duration-200"
           :class="[
@@ -188,7 +213,10 @@ function onDragLeave(): void {
               <span v-else class="text-xs text-slate-300 uppercase">{{ audio.metadata.category }}</span>
             </div>
             <div class="text-sm font-medium text-slate-100 truncate">{{ audioDisplayTitle(audio) }}</div>
-            <div class="text-xs text-slate-300 mt-1">{{ audio.metadata.category }}</div>
+            <div class="text-xs text-slate-300 mt-1">
+              {{ audio.metadata.category }}
+              <span v-if="isSearchActive" class="text-slate-400">• {{ resolveCollectionTitle(audio.collectionName) }}</span>
+            </div>
           </button>
           <button
             type="button"
@@ -198,6 +226,12 @@ function onDragLeave(): void {
             Edit properties
           </button>
         </article>
+      </div>
+
+      <div v-else class="h-full grid place-items-center text-slate-400 text-sm">
+        <span v-if="isSearchActive">No audio files found for "{{ searchQuery.trim() }}".</span>
+        <span v-else-if="props.selectedCollection">This collection has no audio files yet.</span>
+        <span v-else>Create or select a collection to view audio files.</span>
       </div>
     </div>
 
