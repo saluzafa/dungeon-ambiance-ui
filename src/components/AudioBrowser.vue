@@ -26,6 +26,7 @@ const emit = defineEmits<{
 const selectedAudioId = ref<string | null>(null)
 const searchQuery = ref('')
 const isDropOver = ref(false)
+const dragOverDirectoryPath = ref<string | null>(null)
 const currentDirectoryPath = ref('')
 const newDirectoryName = ref('')
 
@@ -258,7 +259,9 @@ function deleteSelectedAudio(): void {
 
 function onDrop(event: DragEvent): void {
   event.preventDefault()
+  event.stopPropagation()
   isDropOver.value = false
+  dragOverDirectoryPath.value = null
   if (!props.selectedCollection || !event.dataTransfer?.files?.length) {
     return
   }
@@ -273,6 +276,34 @@ function onDragOver(event: DragEvent): void {
 
 function onDragLeave(): void {
   isDropOver.value = false
+}
+
+function onDirectoryDragOver(directoryPath: string, event: DragEvent): void {
+  if (!event.dataTransfer?.files?.length) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  dragOverDirectoryPath.value = normalizePath(directoryPath)
+}
+
+function onDirectoryDragLeave(directoryPath: string): void {
+  if (dragOverDirectoryPath.value === normalizePath(directoryPath)) {
+    dragOverDirectoryPath.value = null
+  }
+}
+
+function onDirectoryDrop(directoryPath: string, event: DragEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+  dragOverDirectoryPath.value = null
+  isDropOver.value = false
+  if (!props.selectedCollection || !event.dataTransfer?.files?.length) {
+    return
+  }
+  const files = Array.from(event.dataTransfer.files)
+  console.log('Files dropped:', files.length)
+  emit('importFiles', props.selectedCollection.name, files, normalizePath(directoryPath))
 }
 
 function enterDirectory(directoryPath: string): void {
@@ -401,7 +432,15 @@ function createDirectory(): void {
           v-if="!isSearchActive"
           v-for="directory in visibleDirectories"
           :key="directory.relativePath"
-          class="rounded-xl border p-3 bg-slate-900 hover:bg-slate-700/70 border-slate-700 transition-all duration-200"
+          class="rounded-xl border p-3 bg-slate-900 hover:bg-slate-700/70 transition-all duration-200"
+          :class="
+            dragOverDirectoryPath === directory.relativePath
+              ? 'border-emerald-400 bg-emerald-400/10'
+              : 'border-slate-700'
+          "
+          @dragover="(event) => onDirectoryDragOver(directory.relativePath, event)"
+          @dragleave="() => onDirectoryDragLeave(directory.relativePath)"
+          @drop="(event) => onDirectoryDrop(directory.relativePath, event)"
         >
           <button
             type="button"
