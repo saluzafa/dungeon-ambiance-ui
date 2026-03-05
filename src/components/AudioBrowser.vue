@@ -138,6 +138,9 @@ const visibleAudioFiles = computed<AudioFileEntry[]>(() => {
     .filter((audio) => normalizePath(audio.relativePath) === normalizedCurrent)
     .sort((a, b) => a.name.localeCompare(b.name))
 })
+const currentlyDisplayedAudioFiles = computed<AudioFileEntry[]>(() =>
+  isSearchActive.value ? filteredAudioFiles.value : visibleAudioFiles.value,
+)
 
 const selectedAudio = computed(() => allAudioFiles.value.find((audio) => audio.id === selectedAudioId.value) ?? null)
 const selectedAudioIdSet = computed(() => new Set(selectedAudioIds.value))
@@ -712,6 +715,24 @@ function createDirectory(): void {
   newDirectoryName.value = ''
 }
 
+function playRandomDisplayedAudio(): void {
+  const displayedAudioFiles = currentlyDisplayedAudioFiles.value
+  if (displayedAudioFiles.length === 0) {
+    return
+  }
+
+  const randomIndex = Math.floor(Math.random() * displayedAudioFiles.length)
+  const randomAudio = displayedAudioFiles[randomIndex]
+  if (!randomAudio) {
+    return
+  }
+
+  selectedAudioIds.value = [randomAudio.id]
+  lastSelectedAudioId.value = randomAudio.id
+  selectAudioForEdit(randomAudio.id)
+  emit('playAudio', randomAudio)
+}
+
 onMounted(() => {
   window.addEventListener('click', closeContextMenus)
   window.addEventListener('resize', closeContextMenus)
@@ -758,6 +779,14 @@ watch(
         Import Audio
         <input type="file" accept="audio/*" multiple class="hidden" @change="onImportChange" />
       </label>
+      <button
+        type="button"
+        class="px-3 py-2 rounded-lg border border-emerald-400/70 bg-emerald-400/10 hover:bg-emerald-400/20 text-emerald-200 text-sm font-semibold disabled:opacity-50"
+        :disabled="currentlyDisplayedAudioFiles.length === 0"
+        @click="playRandomDisplayedAudio"
+      >
+        Play Random
+      </button>
     </header>
 
     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -873,7 +902,7 @@ watch(
         </article>
 
         <article
-          v-for="audio in isSearchActive ? filteredAudioFiles : visibleAudioFiles"
+          v-for="audio in currentlyDisplayedAudioFiles"
           :key="audio.id"
           class="rounded-xl border p-3 transition-all duration-200"
           :class="[
