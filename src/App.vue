@@ -32,6 +32,7 @@ const {
   updateAudioMeta,
   setAudioIcon,
   deleteAudioFile,
+  moveAudioToCollection,
   resolveCollectionIconUrl,
   resolveAudioIconUrl,
 } = useSoundboard()
@@ -121,6 +122,7 @@ onBeforeUnmount(() => {
         @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
         @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
         @destroy-collection="(collectionName) => deleteCollection(collectionName)"
+        @move-audio-to-collection="(audioId, targetCollectionName) => moveAudioToCollection(audioId, targetCollectionName)"
       />
 
       <section class="min-h-0 grid grid-cols-12 gap-4">

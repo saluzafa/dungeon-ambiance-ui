@@ -73,7 +73,7 @@ function onCardDragStart(audio: AudioFileEntry, event: DragEvent): void {
   if (!event.dataTransfer) {
     return
   }
-  event.dataTransfer.effectAllowed = 'copy'
+  event.dataTransfer.effectAllowed = 'copyMove'
   event.dataTransfer.setData('application/x-audio-id', audio.id)
 }
 
@@ -122,7 +122,7 @@ function onDragLeave(): void {
 </script>
 
 <template>
-  <section class="bg-slate-800/90 rounded-2xl border border-slate-700 p-4 h-full flex flex-col gap-4">
+  <section class="bg-slate-800/90 rounded-2xl border border-slate-700 p-4 flex flex-col gap-4">
     <header class="flex items-center justify-between gap-3">
       <div>
         <h3 class="text-xl font-semibold text-slate-100">

@@ -83,6 +83,53 @@ async function writeTextFileJson(
   await writable.close()
 }
 
+async function writeBinaryFile(
+  dirHandle: FileSystemDirectoryHandle,
+  fileName: string,
+  data: ArrayBuffer,
+): Promise<void> {
+  const handle = await dirHandle.getFileHandle(fileName, { create: true })
+  const writable = await handle.createWritable()
+  await writable.write(data)
+  await writable.close()
+}
+
+async function hasFile(
+  dirHandle: FileSystemDirectoryHandle,
+  fileName: string,
+): Promise<boolean> {
+  try {
+    await dirHandle.getFileHandle(fileName)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function uniqueFileName(
+  dirHandle: FileSystemDirectoryHandle,
+  desiredName: string,
+): Promise<string> {
+  if (!(await hasFile(dirHandle, desiredName))) {
+    return desiredName
+  }
+
+  const dotIndex = desiredName.lastIndexOf('.')
+  const baseName = dotIndex >= 0 ? desiredName.slice(0, dotIndex) : desiredName
+  const extension = dotIndex >= 0 ? desiredName.slice(dotIndex) : ''
+  let counter = 2
+
+  while (counter < 10000) {
+    const candidate = `${baseName} (${counter})${extension}`
+    if (!(await hasFile(dirHandle, candidate))) {
+      return candidate
+    }
+    counter += 1
+  }
+
+  return `${baseName}-${Date.now()}${extension}`
+}
+
 async function ensureDirectory(
   parent: FileSystemDirectoryHandle,
   name: string,
@@ -879,6 +926,77 @@ export function useSoundboard() {
     status.value = `Deleted audio file: ${getAudioDisplayTitle(audio)}`
   }
 
+  async function moveAudioToCollection(audioId: string, targetCollectionName: string): Promise<void> {
+    const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
+    const targetCollection = collections.value.find((entry) => entry.name === targetCollectionName)
+    if (!audio || !targetCollection) {
+      return
+    }
+    if (audio.collectionName === targetCollectionName) {
+      return
+    }
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => track.audioId === audioId)
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    const sourceAudioFile = await audio.fileHandle.getFile()
+    const targetAudioName = await uniqueFileName(targetCollection.audioDirHandle, audio.name)
+    await writeBinaryFile(
+      targetCollection.audioDirHandle,
+      targetAudioName,
+      await sourceAudioFile.arrayBuffer(),
+    )
+
+    const nextMeta = { ...audio.metadata }
+    if (audio.metadata.iconImage) {
+      try {
+        const sourceIconHandle = await audio.audioDirHandle.getFileHandle(audio.metadata.iconImage)
+        const sourceIconFile = await sourceIconHandle.getFile()
+        const targetIconName = await uniqueFileName(targetCollection.audioDirHandle, audio.metadata.iconImage)
+        await writeBinaryFile(
+          targetCollection.audioDirHandle,
+          targetIconName,
+          await sourceIconFile.arrayBuffer(),
+        )
+        nextMeta.iconImage = targetIconName
+      } catch {
+        nextMeta.iconImage = null
+      }
+    }
+
+    const targetMetaFileName = metadataFileNameForAudio(targetAudioName)
+    await writeTextFileJson(targetCollection.audioDirHandle, targetMetaFileName, nextMeta)
+
+    try {
+      await audio.audioDirHandle.removeEntry(audio.name)
+    } catch {
+      // no-op; file may have been removed already
+    }
+    try {
+      await audio.audioDirHandle.removeEntry(audio.metadataFileName)
+    } catch {
+      // no-op; metadata file may have been removed already
+    }
+    if (audio.metadata.iconImage) {
+      try {
+        await audio.audioDirHandle.removeEntry(audio.metadata.iconImage)
+      } catch {
+        // no-op; icon file may have been removed already
+      }
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    const targetTitle = targetCollection.title
+    status.value = `Moved audio file: ${getAudioDisplayTitle(audio)} -> ${targetTitle}`
+  }
+
   async function resolveCollectionIconUrl(collection: CollectionEntry): Promise<string | null> {
     if (!collection.iconImage) {
       return null
@@ -947,6 +1065,7 @@ export function useSoundboard() {
     updateAudioMeta,
     setAudioIcon,
     deleteAudioFile,
+    moveAudioToCollection,
     resolveCollectionIconUrl,
     resolveAudioIconUrl,
   }

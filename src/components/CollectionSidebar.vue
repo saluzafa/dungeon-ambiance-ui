@@ -16,6 +16,7 @@ const emit = defineEmits<{
   updateCollectionIcon: [collectionName: string, iconFile: File | null]
   updateCollectionTitle: [collectionName: string, title: string]
   destroyCollection: [collectionName: string]
+  moveAudioToCollection: [audioId: string, targetCollectionName: string]
 }>()
 
 const newCollectionName = ref('')
@@ -24,6 +25,7 @@ const configuringCollectionName = ref<string | null>(null)
 const configuringCollectionTitle = ref('')
 const configuringIconFile = ref<File | null>(null)
 const configuringIconAction = ref<'keep' | 'replace' | 'remove'>('keep')
+const dragOverCollectionName = ref<string | null>(null)
 
 const configuringCollection = computed(() =>
   props.collections.find((collection) => collection.name === configuringCollectionName.value) ?? null,
@@ -104,10 +106,39 @@ function destroyConfiguredCollection(): void {
   emit('destroyCollection', collection.name)
   closeCollectionConfigure()
 }
+
+function isAudioCardDrag(event: DragEvent): boolean {
+  const types = event.dataTransfer?.types
+  return Boolean(types?.includes('application/x-audio-id'))
+}
+
+function onCollectionDragOver(collectionName: string, event: DragEvent): void {
+  if (!isAudioCardDrag(event)) {
+    return
+  }
+  event.preventDefault()
+  dragOverCollectionName.value = collectionName
+}
+
+function onCollectionDragLeave(collectionName: string): void {
+  if (dragOverCollectionName.value === collectionName) {
+    dragOverCollectionName.value = null
+  }
+}
+
+function onCollectionDrop(targetCollectionName: string, event: DragEvent): void {
+  event.preventDefault()
+  dragOverCollectionName.value = null
+  const audioId = event.dataTransfer?.getData('application/x-audio-id')
+  if (!audioId) {
+    return
+  }
+  emit('moveAudioToCollection', audioId, targetCollectionName)
+}
 </script>
 
 <template>
-  <aside class="bg-slate-900/95 text-slate-100 p-4 rounded-2xl border border-slate-700 flex flex-col gap-4 h-full">
+  <aside class="bg-slate-900/95 text-slate-100 p-4 rounded-2xl border border-slate-700 flex flex-col gap-4">
     <div class="flex items-center justify-between">
       <h2 class="text-lg font-semibold tracking-wide">Soundboard</h2>
       <button
@@ -144,10 +175,15 @@ function destroyConfiguredCollection(): void {
         :key="collection.name"
         class="w-full p-3 rounded-lg border transition"
         :class="
-          props.selectedCollectionName === collection.name
-            ? 'border-sky-400 bg-slate-800'
-            : 'border-slate-700 bg-slate-900/70 hover:bg-slate-800'
+          dragOverCollectionName === collection.name
+            ? 'border-emerald-400 bg-emerald-500/10'
+            : props.selectedCollectionName === collection.name
+              ? 'border-sky-400 bg-slate-800'
+              : 'border-slate-700 bg-slate-900/70 hover:bg-slate-800'
         "
+        @dragover="(event) => onCollectionDragOver(collection.name, event)"
+        @dragleave="onCollectionDragLeave(collection.name)"
+        @drop="(event) => onCollectionDrop(collection.name, event)"
       >
         <div class="flex items-center justify-between gap-2">
           <button class="flex-1 min-w-0 text-left" @click="emit('selectCollection', collection.name)">
