@@ -697,7 +697,7 @@ watch(
     </div>
 
     <div
-      class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-dashed p-3"
+      class="audio-files-list flex-1 min-h-0 overflow-y-auto rounded-xl border border-dashed p-3"
       :class="isDropOver ? 'border-emerald-400 bg-emerald-400/10' : 'border-slate-700'"
       @drop="onDrop"
       @dragover="onDragOver"
