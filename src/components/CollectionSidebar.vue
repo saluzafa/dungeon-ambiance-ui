@@ -16,7 +16,7 @@ const emit = defineEmits<{
   updateCollectionIcon: [collectionName: string, iconFile: File | null]
   updateCollectionTitle: [collectionName: string, title: string]
   destroyCollection: [collectionName: string]
-  moveAudioToCollection: [audioId: string, targetCollectionName: string]
+  moveAudioToCollection: [audioIds: string[], targetCollectionName: string]
 }>()
 
 const newCollectionName = ref('')
@@ -109,7 +109,7 @@ function destroyConfiguredCollection(): void {
 
 function isAudioCardDrag(event: DragEvent): boolean {
   const types = event.dataTransfer?.types
-  return Boolean(types?.includes('application/x-audio-id'))
+  return Boolean(types?.includes('application/x-audio-id') || types?.includes('application/x-audio-ids'))
 }
 
 function onCollectionDragOver(collectionName: string, event: DragEvent): void {
@@ -129,11 +129,27 @@ function onCollectionDragLeave(collectionName: string): void {
 function onCollectionDrop(targetCollectionName: string, event: DragEvent): void {
   event.preventDefault()
   dragOverCollectionName.value = null
-  const audioId = event.dataTransfer?.getData('application/x-audio-id')
-  if (!audioId) {
+  const rawAudioIds = event.dataTransfer?.getData('application/x-audio-ids') ?? ''
+  const audioIds = (() => {
+    if (rawAudioIds) {
+      try {
+        const parsed = JSON.parse(rawAudioIds)
+        if (Array.isArray(parsed)) {
+          return parsed.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        }
+      } catch {
+        // no-op
+      }
+    }
+
+    const audioId = event.dataTransfer?.getData('application/x-audio-id')
+    return audioId ? [audioId] : []
+  })()
+
+  if (audioIds.length === 0) {
     return
   }
-  emit('moveAudioToCollection', audioId, targetCollectionName)
+  emit('moveAudioToCollection', audioIds, targetCollectionName)
 }
 </script>
 

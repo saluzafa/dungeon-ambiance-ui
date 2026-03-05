@@ -1147,34 +1147,12 @@ export function useSoundboard() {
     status.value = `Deleted audio file: ${getAudioDisplayTitle(audio)}`
   }
 
-  async function moveAudioToDirectory(
-    collectionName: string,
-    audioId: string,
-    targetDirectoryPath: string,
-  ): Promise<void> {
-    const collection = collections.value.find((entry) => entry.name === collectionName)
-    const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
-    if (!collection || !audio) {
-      return
-    }
-    if (audio.collectionName !== collectionName) {
-      return
-    }
-
-    const normalizedTargetPath = normalizeRelativePath(targetDirectoryPath)
-    const normalizedCurrentPath = normalizeRelativePath(audio.relativePath)
-    if (normalizedTargetPath === normalizedCurrentPath) {
-      return
-    }
-
-    const targetAudioDirHandle = await resolveRelativeDirectoryHandle(
-      collection.audioDirHandle,
-      normalizedTargetPath,
-      true,
-    )
-
+  async function moveAudioFileEntry(
+    audio: AudioFileEntry,
+    targetAudioDirHandle: FileSystemDirectoryHandle,
+  ): Promise<string> {
     const activeTrackIds = activeTracks.value
-      .filter((track) => track.audioId === audioId)
+      .filter((track) => track.audioId === audio.id)
       .map((track) => track.id)
     for (const trackId of activeTrackIds) {
       stopTrack(trackId)
@@ -1226,83 +1204,106 @@ export function useSoundboard() {
       }
     }
 
+    return getAudioDisplayTitle(audio)
+  }
+
+  async function moveAudioFilesToDirectory(
+    collectionName: string,
+    audioIds: string[],
+    targetDirectoryPath: string,
+  ): Promise<void> {
+    const collection = collections.value.find((entry) => entry.name === collectionName)
+    if (!collection || audioIds.length === 0) {
+      return
+    }
+
+    const normalizedTargetPath = normalizeRelativePath(targetDirectoryPath)
+    const targetAudioDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      normalizedTargetPath,
+      true,
+    )
+
+    const uniqueAudioIds = [...new Set(audioIds)]
+    const movableAudio = uniqueAudioIds
+      .map((audioId) => allAudioFiles.value.find((entry) => entry.id === audioId))
+      .filter((audio): audio is AudioFileEntry => {
+        if (!audio) {
+          return false
+        }
+        if (audio.collectionName !== collectionName) {
+          return false
+        }
+        return normalizeRelativePath(audio.relativePath) !== normalizedTargetPath
+      })
+
+    if (movableAudio.length === 0) {
+      return
+    }
+
+    const movedTitles: string[] = []
+    for (const audio of movableAudio) {
+      movedTitles.push(await moveAudioFileEntry(audio, targetAudioDirHandle))
+    }
+
     if (rootHandle.value) {
       await loadCollections(rootHandle.value)
     }
 
     const targetLabel = normalizedTargetPath ? `/${normalizedTargetPath}` : '/'
-    status.value = `Moved audio file: ${getAudioDisplayTitle(audio)} -> ${targetLabel}`
+    if (movedTitles.length === 1) {
+      status.value = `Moved audio file: ${movedTitles[0]} -> ${targetLabel}`
+      return
+    }
+    status.value = `Moved ${movedTitles.length} audio files -> ${targetLabel}`
   }
 
-  async function moveAudioToCollection(audioId: string, targetCollectionName: string): Promise<void> {
-    const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
+  async function moveAudioToDirectory(
+    collectionName: string,
+    audioId: string,
+    targetDirectoryPath: string,
+  ): Promise<void> {
+    await moveAudioFilesToDirectory(collectionName, [audioId], targetDirectoryPath)
+  }
+
+  async function moveAudioFilesToCollection(audioIds: string[], targetCollectionName: string): Promise<void> {
     const targetCollection = collections.value.find((entry) => entry.name === targetCollectionName)
-    if (!audio || !targetCollection) {
-      return
-    }
-    if (audio.collectionName === targetCollectionName) {
+    if (!targetCollection || audioIds.length === 0) {
       return
     }
 
-    const activeTrackIds = activeTracks.value
-      .filter((track) => track.audioId === audioId)
-      .map((track) => track.id)
-    for (const trackId of activeTrackIds) {
-      stopTrack(trackId)
+    const uniqueAudioIds = [...new Set(audioIds)]
+    const movableAudio = uniqueAudioIds
+      .map((audioId) => allAudioFiles.value.find((entry) => entry.id === audioId))
+      .filter((audio): audio is AudioFileEntry => {
+        if (!audio) {
+          return false
+        }
+        return audio.collectionName !== targetCollectionName
+      })
+
+    if (movableAudio.length === 0) {
+      return
     }
 
-    const sourceAudioFile = await audio.fileHandle.getFile()
-    const targetAudioName = await uniqueFileName(targetCollection.audioDirHandle, audio.name)
-    await writeBinaryFile(
-      targetCollection.audioDirHandle,
-      targetAudioName,
-      await sourceAudioFile.arrayBuffer(),
-    )
-
-    const nextMeta = { ...audio.metadata }
-    if (audio.metadata.iconImage) {
-      try {
-        const sourceIconHandle = await audio.audioDirHandle.getFileHandle(audio.metadata.iconImage)
-        const sourceIconFile = await sourceIconHandle.getFile()
-        const targetIconName = await uniqueFileName(targetCollection.audioDirHandle, audio.metadata.iconImage)
-        await writeBinaryFile(
-          targetCollection.audioDirHandle,
-          targetIconName,
-          await sourceIconFile.arrayBuffer(),
-        )
-        nextMeta.iconImage = targetIconName
-      } catch {
-        nextMeta.iconImage = null
-      }
-    }
-
-    const targetMetaFileName = metadataFileNameForAudio(targetAudioName)
-    await writeTextFileJson(targetCollection.audioDirHandle, targetMetaFileName, nextMeta)
-
-    try {
-      await audio.audioDirHandle.removeEntry(audio.name)
-    } catch {
-      // no-op; file may have been removed already
-    }
-    try {
-      await audio.audioDirHandle.removeEntry(audio.metadataFileName)
-    } catch {
-      // no-op; metadata file may have been removed already
-    }
-    if (audio.metadata.iconImage) {
-      try {
-        await audio.audioDirHandle.removeEntry(audio.metadata.iconImage)
-      } catch {
-        // no-op; icon file may have been removed already
-      }
+    const movedTitles: string[] = []
+    for (const audio of movableAudio) {
+      movedTitles.push(await moveAudioFileEntry(audio, targetCollection.audioDirHandle))
     }
 
     if (rootHandle.value) {
       await loadCollections(rootHandle.value)
     }
 
-    const targetTitle = targetCollection.title
-    status.value = `Moved audio file: ${getAudioDisplayTitle(audio)} -> ${targetTitle}`
+    if (movedTitles.length === 1) {
+      status.value = `Moved audio file: ${movedTitles[0]} -> ${targetCollection.title}`
+      return
+    }
+    status.value = `Moved ${movedTitles.length} audio files -> ${targetCollection.title}`
+  }
+
+  async function moveAudioToCollection(audioId: string, targetCollectionName: string): Promise<void> {
+    await moveAudioFilesToCollection([audioId], targetCollectionName)
   }
 
   async function resolveCollectionIconUrl(collection: CollectionEntry): Promise<string | null> {
@@ -1375,7 +1376,9 @@ export function useSoundboard() {
     updateAudioMeta,
     setAudioIcon,
     deleteAudioFile,
+    moveAudioFilesToDirectory,
     moveAudioToDirectory,
+    moveAudioFilesToCollection,
     moveAudioToCollection,
     resolveCollectionIconUrl,
     resolveAudioIconUrl,

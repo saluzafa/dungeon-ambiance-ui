@@ -34,8 +34,8 @@ const {
   updateAudioMeta,
   setAudioIcon,
   deleteAudioFile,
-  moveAudioToDirectory,
-  moveAudioToCollection,
+  moveAudioFilesToDirectory,
+  moveAudioFilesToCollection,
   resolveCollectionIconUrl,
   resolveAudioIconUrl,
 } = useSoundboard()
@@ -172,7 +172,9 @@ onBeforeUnmount(() => {
         @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
         @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
         @destroy-collection="(collectionName) => deleteCollection(collectionName)"
-        @move-audio-to-collection="(audioId, targetCollectionName) => moveAudioToCollection(audioId, targetCollectionName)"
+        @move-audio-to-collection="
+          (audioIds, targetCollectionName) => moveAudioFilesToCollection(audioIds, targetCollectionName)
+        "
       />
 
       <section class="min-h-0 grid grid-cols-12 gap-4">
@@ -188,8 +190,8 @@ onBeforeUnmount(() => {
             @delete-audio="(audioId) => deleteAudioFile(audioId)"
             @import-files="(collectionName, files, targetDirectoryPath) => importAudioFiles(collectionName, files, targetDirectoryPath)"
             @move-audio-to-directory="
-              (collectionName, audioId, targetDirectoryPath) =>
-                moveAudioToDirectory(collectionName, audioId, targetDirectoryPath)
+              (collectionName, audioIds, targetDirectoryPath) =>
+                moveAudioFilesToDirectory(collectionName, audioIds, targetDirectoryPath)
             "
             @create-directory="
               (collectionName, parentDirectoryPath, directoryName) =>

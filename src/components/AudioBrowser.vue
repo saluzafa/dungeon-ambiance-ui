@@ -21,12 +21,14 @@ const emit = defineEmits<{
   setAudioIcon: [audioId: string, file: File | null]
   deleteAudio: [audioId: string]
   importFiles: [collectionName: string, files: File[], targetDirectoryPath: string]
-  moveAudioToDirectory: [collectionName: string, audioId: string, targetDirectoryPath: string]
+  moveAudioToDirectory: [collectionName: string, audioIds: string[], targetDirectoryPath: string]
   createDirectory: [collectionName: string, parentDirectoryPath: string, directoryName: string]
   renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
 }>()
 
 const selectedAudioId = ref<string | null>(null)
+const selectedAudioIds = ref<string[]>([])
+const lastSelectedAudioId = ref<string | null>(null)
 const searchQuery = ref('')
 const isDropOver = ref(false)
 const dragOverDirectoryPath = ref<string | null>(null)
@@ -124,6 +126,8 @@ const visibleAudioFiles = computed<AudioFileEntry[]>(() => {
 })
 
 const selectedAudio = computed(() => allAudioFiles.value.find((audio) => audio.id === selectedAudioId.value) ?? null)
+const selectedAudioIdSet = computed(() => new Set(selectedAudioIds.value))
+const selectedAudioCount = computed(() => selectedAudioIds.value.length)
 const playingAudioIds = computed(() => new Set(props.activeTracks.map((track) => track.audioId)))
 const hasVisibleItems = computed(() => {
   if (isSearchActive.value) {
@@ -220,6 +224,8 @@ watch(
   () => props.selectedCollection?.name,
   () => {
     selectedAudioId.value = null
+    selectedAudioIds.value = []
+    lastSelectedAudioId.value = null
     currentDirectoryPath.value = ''
     closeContextMenus()
   },
@@ -265,12 +271,68 @@ function onCardDragStart(audio: AudioFileEntry, event: DragEvent): void {
   if (!event.dataTransfer) {
     return
   }
+  const audioIds = selectedAudioIdSet.value.has(audio.id)
+    ? selectedAudioIds.value
+    : [audio.id]
   event.dataTransfer.effectAllowed = 'copyMove'
-  event.dataTransfer.setData('application/x-audio-id', audio.id)
+  event.dataTransfer.setData('application/x-audio-id', audioIds[0] ?? audio.id)
+  event.dataTransfer.setData('application/x-audio-ids', JSON.stringify(audioIds))
 }
 
 function selectAudioForEdit(audioId: string): void {
   selectedAudioId.value = audioId
+}
+
+function clearAudioSelection(): void {
+  selectedAudioIds.value = []
+  lastSelectedAudioId.value = null
+}
+
+function resolveSelectableAudioFiles(): AudioFileEntry[] {
+  return isSearchActive.value ? filteredAudioFiles.value : visibleAudioFiles.value
+}
+
+function selectAudioRange(targetAudioId: string): void {
+  const selectableAudioFiles = resolveSelectableAudioFiles()
+  if (selectableAudioFiles.length === 0) {
+    selectedAudioIds.value = [targetAudioId]
+    lastSelectedAudioId.value = targetAudioId
+    return
+  }
+
+  const anchorId = lastSelectedAudioId.value ?? selectedAudioIds.value[0] ?? targetAudioId
+  const anchorIndex = selectableAudioFiles.findIndex((audio) => audio.id === anchorId)
+  const targetIndex = selectableAudioFiles.findIndex((audio) => audio.id === targetAudioId)
+  if (anchorIndex < 0 || targetIndex < 0) {
+    selectedAudioIds.value = [targetAudioId]
+    lastSelectedAudioId.value = targetAudioId
+    return
+  }
+
+  const rangeStart = Math.min(anchorIndex, targetIndex)
+  const rangeEnd = Math.max(anchorIndex, targetIndex)
+  selectedAudioIds.value = selectableAudioFiles.slice(rangeStart, rangeEnd + 1).map((audio) => audio.id)
+}
+
+function onAudioCardClick(audioId: string, event: MouseEvent): boolean {
+  if (event.shiftKey) {
+    selectAudioRange(audioId)
+    return false
+  }
+
+  if (event.metaKey || event.ctrlKey) {
+    if (selectedAudioIdSet.value.has(audioId)) {
+      selectedAudioIds.value = selectedAudioIds.value.filter((id) => id !== audioId)
+    } else {
+      selectedAudioIds.value = [...selectedAudioIds.value, audioId]
+    }
+    lastSelectedAudioId.value = audioId
+    return false
+  }
+
+  selectedAudioIds.value = [audioId]
+  lastSelectedAudioId.value = audioId
+  return true
 }
 
 function closeAudioProperties(): void {
@@ -290,6 +352,7 @@ function deleteSelectedAudio(): void {
   }
 
   emit('deleteAudio', selectedAudio.value.id)
+  selectedAudioIds.value = selectedAudioIds.value.filter((id) => id !== selectedAudio.value?.id)
   closeAudioProperties()
 }
 
@@ -316,7 +379,9 @@ function onDragLeave(): void {
 
 function onDirectoryDragOver(directoryPath: string, event: DragEvent): void {
   const types = event.dataTransfer?.types
-  const isAudioCardDrag = Boolean(types?.includes('application/x-audio-id'))
+  const isAudioCardDrag = Boolean(
+    types?.includes('application/x-audio-id') || types?.includes('application/x-audio-ids'),
+  )
   const isFileDrag = Boolean(types?.includes('Files'))
   if (!isAudioCardDrag && !isFileDrag) {
     return
@@ -344,14 +409,31 @@ function onDirectoryDrop(directoryPath: string, event: DragEvent): void {
     return
   }
 
-  const audioId = event.dataTransfer.getData('application/x-audio-id')
-  if (audioId) {
+  const rawAudioIds = event.dataTransfer.getData('application/x-audio-ids')
+  const audioIds = (() => {
+    if (rawAudioIds) {
+      try {
+        const parsed = JSON.parse(rawAudioIds)
+        if (Array.isArray(parsed)) {
+          return parsed.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        }
+      } catch {
+        // no-op
+      }
+    }
+
+    const audioId = event.dataTransfer.getData('application/x-audio-id')
+    return audioId ? [audioId] : []
+  })()
+
+  if (audioIds.length > 0) {
     emit(
       'moveAudioToDirectory',
       props.selectedCollection.name,
-      audioId,
+      audioIds,
       normalizePath(directoryPath),
     )
+    clearAudioSelection()
     return
   }
 
@@ -494,6 +576,20 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', closeContextMenus)
   window.removeEventListener('scroll', closeContextMenus, true)
 })
+
+watch(
+  () => allAudioFiles.value.map((audio) => audio.id).join('|'),
+  () => {
+    const validAudioIds = new Set(allAudioFiles.value.map((audio) => audio.id))
+    selectedAudioIds.value = selectedAudioIds.value.filter((id) => validAudioIds.has(id))
+    if (selectedAudioId.value && !validAudioIds.has(selectedAudioId.value)) {
+      selectedAudioId.value = null
+    }
+    if (lastSelectedAudioId.value && !validAudioIds.has(lastSelectedAudioId.value)) {
+      lastSelectedAudioId.value = null
+    }
+  },
+)
 </script>
 
 <template>
@@ -548,7 +644,19 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-3 flex-wrap justify-end">
+        <div class="text-xs text-slate-300">
+          {{ selectedAudioCount }} selected
+          <span class="text-slate-400">(Ctrl/Cmd to toggle, Shift for range)</span>
+        </div>
+        <button
+          type="button"
+          class="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+          :disabled="selectedAudioCount === 0"
+          @click="clearAudioSelection"
+        >
+          Clear Selection
+        </button>
         <input
           v-model="newDirectoryName"
           type="text"
@@ -619,10 +727,10 @@ onBeforeUnmount(() => {
           :key="audio.id"
           class="rounded-xl border p-3 transition-all duration-200"
           :class="[
-            selectedAudioId === audio.id ? 'bg-slate-700' : 'bg-slate-900 hover:bg-slate-700/70',
+            selectedAudioIdSet.has(audio.id) ? 'bg-slate-700' : 'bg-slate-900 hover:bg-slate-700/70',
             isPlaying(audio.id)
               ? 'border-emerald-300 shadow-[0_0_0_2px_rgba(110,231,183,0.35),0_0_22px_rgba(16,185,129,0.45)] animate-pulse'
-              : selectedAudioId === audio.id
+              : selectedAudioIdSet.has(audio.id)
                 ? 'border-cyan-400'
                 : 'border-slate-700',
           ]"
@@ -633,7 +741,13 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="w-full text-left"
-            @click="emit('playAudio', audio)"
+            @click="
+              (event) => {
+                if (onAudioCardClick(audio.id, event)) {
+                  emit('playAudio', audio)
+                }
+              }
+            "
             @auxclick="selectAudioForEdit(audio.id)"
           >
             <div class="aspect-square rounded-lg mb-2 bg-slate-700 overflow-hidden grid place-items-center">
