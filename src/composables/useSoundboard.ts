@@ -623,41 +623,76 @@ export function useSoundboard() {
             return
           }
 
-          const sourceNode = context.createBufferSource()
           const gainNode = context.createGain()
-          sourceNode.buffer = buffer
-          sourceNode.loop = true
-          sourceNode.loopStart = loopStart
-          sourceNode.loopEnd = loopEnd
-          sourceNode.connect(gainNode)
           gainNode.connect(context.destination)
-
           const loopDuration = loopEnd - loopStart
-          const startAtContextSeconds = context.currentTime + 0.01
-          const fadeSeconds = Math.min(0.01, loopDuration / 4)
-          const initialVolume = (trackVolume / 100) * (globalVolume.value / 100)
-          gainNode.gain.setValueAtTime(0, startAtContextSeconds)
-          gainNode.gain.linearRampToValueAtTime(initialVolume, startAtContextSeconds + fadeSeconds)
-          sourceNode.start(startAtContextSeconds, loopStart)
+          const crossfadeSeconds = Math.min(0.04, Math.max(0.006, loopDuration * 0.2))
+          const firstBoundaryTime = context.currentTime + 0.08
+          let nextBoundaryTime = firstBoundaryTime
+          const scheduledSources = new Set<AudioBufferSourceNode>()
+
+          const scheduleLoopIteration = (boundaryTime: number) => {
+            const sourceNode = context.createBufferSource()
+            const iterationGainNode = context.createGain()
+            sourceNode.buffer = buffer
+            sourceNode.loop = true
+            sourceNode.loopStart = loopStart
+            sourceNode.loopEnd = loopEnd
+            sourceNode.connect(iterationGainNode)
+            iterationGainNode.connect(gainNode)
+
+            const startTime = boundaryTime - crossfadeSeconds
+            const fadeOutStart = boundaryTime + loopDuration - crossfadeSeconds
+            const stopTime = boundaryTime + loopDuration
+            iterationGainNode.gain.setValueAtTime(0, startTime)
+            iterationGainNode.gain.linearRampToValueAtTime(1, boundaryTime)
+            iterationGainNode.gain.setValueAtTime(1, fadeOutStart)
+            iterationGainNode.gain.linearRampToValueAtTime(0, stopTime)
+            sourceNode.start(startTime, loopStart)
+            sourceNode.stop(stopTime + 0.005)
+
+            scheduledSources.add(sourceNode)
+            sourceNode.onended = () => {
+              scheduledSources.delete(sourceNode)
+              sourceNode.disconnect()
+              iterationGainNode.disconnect()
+            }
+          }
+
+          const scheduleAheadSeconds = 0.7
+          while (nextBoundaryTime < context.currentTime + scheduleAheadSeconds) {
+            scheduleLoopIteration(nextBoundaryTime)
+            nextBoundaryTime += loopDuration
+          }
 
           const timingIntervalId = window.setInterval(() => {
+            while (nextBoundaryTime < context.currentTime + scheduleAheadSeconds) {
+              scheduleLoopIteration(nextBoundaryTime)
+              nextBoundaryTime += loopDuration
+            }
+
             const track = activeTracks.value.find((item) => item.id === trackId)
             if (!track) {
               return
             }
-            const elapsedSeconds = Math.max(0, context.currentTime - startAtContextSeconds)
-            track.currentSeconds = loopStart + (elapsedSeconds % loopDuration)
+            const elapsedSinceFirstBoundary = context.currentTime - firstBoundaryTime
+            const wrappedElapsed =
+              ((elapsedSinceFirstBoundary % loopDuration) + loopDuration) % loopDuration
+            track.currentSeconds = loopStart + wrappedElapsed
             track.totalSeconds = loopEnd
-          }, 100)
+          }, 60)
 
           const cleanup = () => {
             window.clearInterval(timingIntervalId)
-            try {
-              sourceNode.stop()
-            } catch {
-              // no-op; source may already be stopped
+            for (const sourceNode of scheduledSources) {
+              try {
+                sourceNode.stop()
+              } catch {
+                // no-op; source may already be stopped
+              }
+              sourceNode.disconnect()
             }
-            sourceNode.disconnect()
+            scheduledSources.clear()
             gainNode.disconnect()
           }
 
@@ -804,6 +839,46 @@ export function useSoundboard() {
     await writeAudioMeta(audio)
   }
 
+  async function deleteAudioFile(audioId: string): Promise<void> {
+    const audio = allAudioFiles.value.find((entry) => entry.id === audioId)
+    if (!audio) {
+      return
+    }
+
+    const activeTrackIds = activeTracks.value
+      .filter((track) => track.audioId === audioId)
+      .map((track) => track.id)
+    for (const trackId of activeTrackIds) {
+      stopTrack(trackId)
+    }
+
+    try {
+      await audio.audioDirHandle.removeEntry(audio.name)
+    } catch {
+      // no-op; file may have been removed already
+    }
+
+    try {
+      await audio.audioDirHandle.removeEntry(audio.metadataFileName)
+    } catch {
+      // no-op; metadata file may not exist
+    }
+
+    if (audio.metadata.iconImage) {
+      try {
+        await audio.audioDirHandle.removeEntry(audio.metadata.iconImage)
+      } catch {
+        // no-op; icon file may not exist
+      }
+    }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+
+    status.value = `Deleted audio file: ${getAudioDisplayTitle(audio)}`
+  }
+
   async function resolveCollectionIconUrl(collection: CollectionEntry): Promise<string | null> {
     if (!collection.iconImage) {
       return null
@@ -871,6 +946,7 @@ export function useSoundboard() {
     setGlobalVolume,
     updateAudioMeta,
     setAudioIcon,
+    deleteAudioFile,
     resolveCollectionIconUrl,
     resolveAudioIconUrl,
   }

@@ -31,6 +31,7 @@ const {
   setGlobalVolume,
   updateAudioMeta,
   setAudioIcon,
+  deleteAudioFile,
   resolveCollectionIconUrl,
   resolveAudioIconUrl,
 } = useSoundboard()
@@ -130,6 +131,7 @@ onBeforeUnmount(() => {
             @play-audio="playAudio"
             @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
             @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
+            @delete-audio="(audioId) => deleteAudioFile(audioId)"
             @import-files="(collectionName, files) => importAudioFiles(collectionName, files)"
           />
         </div>

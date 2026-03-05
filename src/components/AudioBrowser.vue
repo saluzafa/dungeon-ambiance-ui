@@ -11,6 +11,7 @@ const emit = defineEmits<{
   playAudio: [audio: AudioFileEntry]
   updateMeta: [audioId: string, patch: Partial<AudioMeta>]
   setAudioIcon: [audioId: string, file: File | null]
+  deleteAudio: [audioId: string]
   importFiles: [collectionName: string, files: File[]]
 }>()
 
@@ -82,6 +83,22 @@ function selectAudioForEdit(audioId: string): void {
 
 function closeAudioProperties(): void {
   selectedAudioId.value = null
+}
+
+function deleteSelectedAudio(): void {
+  if (!selectedAudio.value) {
+    return
+  }
+
+  const shouldDelete = window.confirm(
+    `Delete "${audioDisplayTitle(selectedAudio.value)}"?\n\nThis will permanently remove the audio file and its metadata.`,
+  )
+  if (!shouldDelete) {
+    return
+  }
+
+  emit('deleteAudio', selectedAudio.value.id)
+  closeAudioProperties()
 }
 
 function onDrop(event: DragEvent): void {
@@ -179,6 +196,13 @@ function onDragLeave(): void {
             Change icon
             <input type="file" accept="image/*" class="hidden" @change="onSelectedAudioIconChange" />
           </label>
+          <button
+            type="button"
+            class="rounded-md border border-rose-500/70 bg-rose-500/10 px-2 py-1 text-xs text-rose-200 hover:bg-rose-500/20"
+            @click="deleteSelectedAudio"
+          >
+            Delete
+          </button>
           <button
             type="button"
             class="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700"
