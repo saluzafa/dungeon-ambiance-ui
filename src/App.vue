@@ -43,6 +43,40 @@ const audioIconUrls = ref<Record<string, string>>({})
 const rootFolderName = computed(() => rootHandle.value?.name ?? null)
 const hasRootFolder = computed(() => !!rootHandle.value)
 
+function readCollectionNameFromHash(): string | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+
+  const raw = window.location.hash.replace(/^#/, '')
+  if (!raw) {
+    return null
+  }
+
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+function writeCollectionNameToHash(collectionName: string | null): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  const nextHash = collectionName ? `#${encodeURIComponent(collectionName)}` : ''
+  if (window.location.hash === nextHash) {
+    return
+  }
+
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${window.location.search}${nextHash}`,
+  )
+}
+
 async function refreshAudioIconUrls(): Promise<void> {
   for (const url of Object.values(audioIconUrls.value)) {
     URL.revokeObjectURL(url)
@@ -76,7 +110,18 @@ async function refreshCollectionIconUrls(): Promise<void> {
 }
 
 onMounted(async () => {
+  selectedCollectionName.value = readCollectionNameFromHash()
   await tryRestoreLastFolder()
+
+  window.addEventListener('hashchange', onHashChange)
+})
+
+function onHashChange(): void {
+  selectedCollectionName.value = readCollectionNameFromHash()
+}
+
+watch(selectedCollectionName, (nextSelectedCollectionName) => {
+  writeCollectionNameToHash(nextSelectedCollectionName)
 })
 
 watch(
@@ -96,6 +141,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHashChange)
+
   for (const url of Object.values(collectionIconUrls.value)) {
     URL.revokeObjectURL(url)
   }
