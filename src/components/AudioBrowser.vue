@@ -690,7 +690,7 @@ watch(
           :disabled="!props.selectedCollection || isSearchActive || !newDirectoryName.trim()"
           @click="createDirectory"
         >
-          New Folder
+          {{ selectedAudioCount > 1 ? 'New folder with selection' : 'New Folder' }}
         </button>
       </div>
 
