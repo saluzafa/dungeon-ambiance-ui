@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
+import type { ActiveTrack, AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
 
 const props = defineProps<{
   selectedCollection: CollectionEntry | null
   audioIconUrls: Record<string, string>
+  activeTracks: ActiveTrack[]
 }>()
 
 const emit = defineEmits<{
@@ -21,9 +22,14 @@ const isDropOver = ref(false)
 const selectedAudio = computed(() =>
   props.selectedCollection?.audioFiles.find((audio) => audio.id === selectedAudioId.value) ?? null,
 )
+const playingAudioIds = computed(() => new Set(props.activeTracks.map((track) => track.audioId)))
 
 function audioDisplayTitle(audio: AudioFileEntry): string {
   return audio.metadata.title?.trim() || audio.name
+}
+
+function isPlaying(audioId: string): boolean {
+  return playingAudioIds.value.has(audioId)
 }
 
 function updateSelectedAudioMeta(patch: Partial<AudioMeta>): void {
@@ -154,8 +160,15 @@ function onDragLeave(): void {
         <article
           v-for="audio in props.selectedCollection.audioFiles"
           :key="audio.id"
-          class="rounded-xl border p-3 transition"
-          :class="selectedAudioId === audio.id ? 'border-cyan-400 bg-slate-700' : 'border-slate-700 bg-slate-900 hover:bg-slate-700/70'"
+          class="rounded-xl border p-3 transition-all duration-200"
+          :class="[
+            selectedAudioId === audio.id ? 'bg-slate-700' : 'bg-slate-900 hover:bg-slate-700/70',
+            isPlaying(audio.id)
+              ? 'border-emerald-300 shadow-[0_0_0_2px_rgba(110,231,183,0.35),0_0_22px_rgba(16,185,129,0.45)] animate-pulse'
+              : selectedAudioId === audio.id
+                ? 'border-cyan-400'
+                : 'border-slate-700',
+          ]"
           draggable="true"
           @dragstart="(event) => onCardDragStart(audio, event)"
         >

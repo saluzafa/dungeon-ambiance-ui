@@ -130,6 +130,7 @@ onBeforeUnmount(() => {
           <AudioBrowser
             :selected-collection="selectedCollection"
             :audio-icon-urls="audioIconUrls"
+            :active-tracks="activeTracks"
             @play-audio="playAudio"
             @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
             @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
