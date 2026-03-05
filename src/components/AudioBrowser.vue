@@ -156,7 +156,7 @@ function onDragLeave(): void {
         Create or select a collection to view audio files.
       </div>
 
-      <div v-else class="grid grid-cols-8 gap-3">
+      <div v-else class="grid grid-cols-6 gap-3">
         <article
           v-for="audio in props.selectedCollection.audioFiles"
           :key="audio.id"
@@ -235,7 +235,7 @@ function onDragLeave(): void {
           :placeholder="selectedAudio.name"
           @input="
             updateSelectedAudioMeta({
-              title: ($event.target as HTMLInputElement).value.trim() || null,
+              title: ($event.target as HTMLInputElement).value || null,
             })
           "
         />

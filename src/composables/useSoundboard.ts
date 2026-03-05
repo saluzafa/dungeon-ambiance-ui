@@ -36,7 +36,7 @@ function sanitizeAudioMeta(meta: Partial<AudioMeta> | null | undefined): AudioMe
       : defaultAudioMeta.category
 
   return {
-    title: typeof meta?.title === 'string' && meta.title.trim().length > 0 ? meta.title.trim() : null,
+    title: typeof meta?.title === 'string' && meta.title.trim().length > 0 ? meta.title : null,
     iconImage: typeof meta?.iconImage === 'string' ? meta.iconImage : null,
     category,
     infiniteLoop: Boolean(meta?.infiniteLoop),
