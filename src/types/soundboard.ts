@@ -1,6 +1,7 @@
 export type AudioCategory = 'music' | 'effect' | 'sound'
 
 export interface AudioMeta {
+  title: string | null
   iconImage: string | null
   category: AudioCategory
   infiniteLoop: boolean

@@ -10,6 +10,7 @@ interface CollectionMeta {
 }
 
 const defaultAudioMeta: AudioMeta = {
+  title: null,
   iconImage: null,
   category: 'sound',
   infiniteLoop: false,
@@ -34,6 +35,7 @@ function sanitizeAudioMeta(meta: Partial<AudioMeta> | null | undefined): AudioMe
       : defaultAudioMeta.category
 
   return {
+    title: typeof meta?.title === 'string' && meta.title.trim().length > 0 ? meta.title.trim() : null,
     iconImage: typeof meta?.iconImage === 'string' ? meta.iconImage : null,
     category,
     infiniteLoop: Boolean(meta?.infiniteLoop),
@@ -44,6 +46,10 @@ function sanitizeAudioMeta(meta: Partial<AudioMeta> | null | undefined): AudioMe
         ? Math.min(100, Math.max(0, Math.round(meta.volume)))
         : defaultAudioMeta.volume,
   }
+}
+
+function getAudioDisplayTitle(audio: AudioFileEntry): string {
+  return audio.metadata.title?.trim() || audio.name
 }
 
 async function getTextFileJson<T>(
@@ -438,7 +444,7 @@ export function useSoundboard() {
     activeTracks.value.push({
       id: trackId,
       audioId: audio.id,
-      title: `${audio.collectionName} / ${audio.name}`,
+      title: `${audio.collectionName} / ${getAudioDisplayTitle(audio)}`,
       category: audio.metadata.category,
       audioElement: element,
       sourceUrl,

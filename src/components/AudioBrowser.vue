@@ -21,6 +21,10 @@ const selectedAudio = computed(() =>
   props.selectedCollection?.audioFiles.find((audio) => audio.id === selectedAudioId.value) ?? null,
 )
 
+function audioDisplayTitle(audio: AudioFileEntry): string {
+  return audio.metadata.title?.trim() || audio.name
+}
+
 function updateSelectedAudioMeta(patch: Partial<AudioMeta>): void {
   if (!selectedAudio.value) {
     return
@@ -144,12 +148,12 @@ function onDragLeave(): void {
               <img
                 v-if="props.audioIconUrls[audio.id]"
                 :src="props.audioIconUrls[audio.id]"
-                :alt="audio.name"
+                :alt="audioDisplayTitle(audio)"
                 class="w-full h-full object-cover"
               />
               <span v-else class="text-xs text-slate-300 uppercase">{{ audio.metadata.category }}</span>
             </div>
-            <div class="text-sm font-medium text-slate-100 truncate">{{ audio.name }}</div>
+            <div class="text-sm font-medium text-slate-100 truncate">{{ audioDisplayTitle(audio) }}</div>
             <div class="text-xs text-slate-300 mt-1">{{ audio.metadata.category }}</div>
           </button>
           <button
@@ -165,12 +169,27 @@ function onDragLeave(): void {
 
     <div v-if="selectedAudio" class="rounded-xl border border-slate-700 bg-slate-900/80 p-3 grid grid-cols-2 gap-3 text-sm text-slate-100">
       <div class="col-span-2 flex items-center justify-between">
-        <p class="font-semibold truncate">Edit: {{ selectedAudio.name }}</p>
+        <p class="font-semibold truncate">Edit: {{ audioDisplayTitle(selectedAudio) }}</p>
         <label class="text-xs text-cyan-300 cursor-pointer">
           Change icon
           <input type="file" accept="image/*" class="hidden" @change="onSelectedAudioIconChange" />
         </label>
       </div>
+
+      <label class="col-span-2 space-y-1">
+        <span class="text-xs text-slate-300">Title</span>
+        <input
+          type="text"
+          class="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1"
+          :value="selectedAudio.metadata.title ?? ''"
+          :placeholder="selectedAudio.name"
+          @input="
+            updateSelectedAudioMeta({
+              title: ($event.target as HTMLInputElement).value.trim() || null,
+            })
+          "
+        />
+      </label>
 
       <label class="space-y-1">
         <span class="text-xs text-slate-300">Category</span>
