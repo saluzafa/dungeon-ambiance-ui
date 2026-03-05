@@ -12,6 +12,7 @@ const {
   selectedCollection,
   allAudioFiles,
   activeTracks,
+  globalVolume,
   status,
   loading,
   restoring,
@@ -24,6 +25,8 @@ const {
   playAudio,
   stopTrack,
   stopAllTracks,
+  updateTrackVolume,
+  setGlobalVolume,
   updateAudioMeta,
   setAudioIcon,
   resolveCollectionIconUrl,
@@ -115,22 +118,30 @@ onBeforeUnmount(() => {
         @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
       />
 
-      <section class="min-h-0 grid grid-rows-[1fr_auto] gap-4">
-        <TrackDeck
-          :active-tracks="activeTracks"
-          :all-audio-files="allAudioFiles"
-          @play-audio="playAudio"
-          @stop-track="stopTrack"
-          @stop-all="stopAllTracks"
-        />
-        <AudioBrowser
-          :selected-collection="selectedCollection"
-          :audio-icon-urls="audioIconUrls"
-          @play-audio="playAudio"
-          @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
-          @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
-          @import-files="(collectionName, files) => importAudioFiles(collectionName, files)"
-        />
+      <section class="min-h-0 grid grid-cols-12 gap-4">
+        <div class="col-span-9">
+          <AudioBrowser
+            :selected-collection="selectedCollection"
+            :audio-icon-urls="audioIconUrls"
+            @play-audio="playAudio"
+            @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
+            @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
+            @import-files="(collectionName, files) => importAudioFiles(collectionName, files)"
+          />
+        </div>
+
+        <div class="col-span-3">
+          <TrackDeck
+            :active-tracks="activeTracks"
+            :all-audio-files="allAudioFiles"
+            :global-volume="globalVolume"
+            @play-audio="playAudio"
+            @stop-track="stopTrack"
+            @stop-all="stopAllTracks"
+            @update-track-volume="(trackId, volume) => updateTrackVolume(trackId, volume)"
+            @update-global-volume="(volume) => setGlobalVolume(volume)"
+          />
+        </div>
       </section>
     </div>
 

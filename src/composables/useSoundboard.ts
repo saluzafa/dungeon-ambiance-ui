@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ActiveTrack, AudioCategory, AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
 import { loadFolderHandle, saveFolderHandle } from '@/utils/folderHandleStore'
 
@@ -114,6 +114,7 @@ export function useSoundboard() {
   const collections = ref<CollectionEntry[]>([])
   const selectedCollectionName = ref<string | null>(null)
   const activeTracks = ref<ActiveTrack[]>([])
+  const globalVolume = ref(100)
   const loading = ref(false)
   const restoring = ref(false)
   const status = ref<string>('Connect a local folder to start.')
@@ -131,6 +132,17 @@ export function useSoundboard() {
   const allAudioFiles = computed(() =>
     collections.value.flatMap((collection) => collection.audioFiles.map((audio) => audio)),
   )
+
+  function clampVolume(volume: number): number {
+    if (!Number.isFinite(volume)) {
+      return 100
+    }
+    return Math.max(0, Math.min(100, Math.round(volume)))
+  }
+
+  function applyTrackOutputVolume(track: ActiveTrack): void {
+    track.audioElement.volume = (track.volume / 100) * (globalVolume.value / 100)
+  }
 
   async function writeCollectionMeta(collection: CollectionEntry): Promise<void> {
     await writeTextFileJson(collection.dirHandle, COLLECTION_META_FILE, {
@@ -382,6 +394,20 @@ export function useSoundboard() {
     }
   }
 
+  function updateTrackVolume(trackId: string, volume: number): void {
+    const track = activeTracks.value.find((item) => item.id === trackId)
+    if (!track) {
+      return
+    }
+
+    track.volume = clampVolume(volume)
+    applyTrackOutputVolume(track)
+  }
+
+  function setGlobalVolume(volume: number): void {
+    globalVolume.value = clampVolume(volume)
+  }
+
   async function playAudio(audio: AudioFileEntry): Promise<void> {
     if (
       audio.metadata.category === 'music' &&
@@ -397,7 +423,7 @@ export function useSoundboard() {
 
     const start = audio.metadata.trimStart ?? 0
     const boundedStart = Math.max(0, start)
-    element.volume = (audio.metadata.volume ?? 100) / 100
+    const trackVolume = clampVolume(audio.metadata.volume ?? 100)
 
     const onLoadedMetadata = () => {
       element.currentTime = Math.min(boundedStart, element.duration || boundedStart)
@@ -446,11 +472,17 @@ export function useSoundboard() {
       audioId: audio.id,
       title: `${audio.collectionName} / ${getAudioDisplayTitle(audio)}`,
       category: audio.metadata.category,
+      volume: trackVolume,
       audioElement: element,
       sourceUrl,
       startedAt: Date.now(),
       cleanup,
     })
+
+    const createdTrack = activeTracks.value.find((track) => track.id === trackId)
+    if (createdTrack) {
+      applyTrackOutputVolume(createdTrack)
+    }
   }
 
   async function updateAudioMeta(
@@ -527,6 +559,12 @@ export function useSoundboard() {
     stopAllTracks()
   })
 
+  watch(globalVolume, () => {
+    for (const track of activeTracks.value) {
+      applyTrackOutputVolume(track)
+    }
+  })
+
   return {
     rootHandle,
     collections,
@@ -534,6 +572,7 @@ export function useSoundboard() {
     selectedCollection,
     allAudioFiles,
     activeTracks,
+    globalVolume,
     status,
     loading,
     restoring,
@@ -546,6 +585,8 @@ export function useSoundboard() {
     playAudio,
     stopTrack,
     stopAllTracks,
+    updateTrackVolume,
+    setGlobalVolume,
     updateAudioMeta,
     setAudioIcon,
     resolveCollectionIconUrl,

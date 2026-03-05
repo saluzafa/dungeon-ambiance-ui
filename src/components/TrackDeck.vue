@@ -5,12 +5,15 @@ import type { ActiveTrack, AudioFileEntry } from '@/types/soundboard'
 const props = defineProps<{
   activeTracks: ActiveTrack[]
   allAudioFiles: AudioFileEntry[]
+  globalVolume: number
 }>()
 
 const emit = defineEmits<{
   playAudio: [audio: AudioFileEntry]
   stopTrack: [trackId: string]
   stopAll: []
+  updateTrackVolume: [trackId: string, volume: number]
+  updateGlobalVolume: [volume: number]
 }>()
 
 const isDropOver = ref(false)
@@ -38,6 +41,16 @@ function onDragOver(event: DragEvent): void {
 function onDragLeave(): void {
   isDropOver.value = false
 }
+
+function onTrackVolumeInput(trackId: string, event: Event): void {
+  const input = event.target as HTMLInputElement
+  emit('updateTrackVolume', trackId, Number(input.value))
+}
+
+function onGlobalVolumeInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  emit('updateGlobalVolume', Number(input.value))
+}
 </script>
 
 <template>
@@ -62,22 +75,53 @@ function onDragLeave(): void {
       </button>
     </header>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
+    <div class="mb-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2">
+      <label class="flex items-center justify-between text-xs text-slate-300 mb-1">
+        <span>Global Volume</span>
+        <span>{{ props.globalVolume }}%</span>
+      </label>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        class="w-full accent-sky-400"
+        :value="props.globalVolume"
+        @input="onGlobalVolumeInput"
+      />
+    </div>
+    <hr class="my-3 border-slate-700" />
+    <div class="space-y-2">
       <article
         v-for="track in props.activeTracks"
         :key="track.id"
-        class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 flex items-center justify-between gap-2"
+        class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
       >
-        <div>
-          <div class="text-sm text-slate-100 truncate">{{ track.title }}</div>
-          <div class="text-[11px] uppercase text-slate-400">{{ track.category }}</div>
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-sm text-slate-100 truncate">{{ track.title }}</div>
+            <div class="text-[11px] uppercase text-slate-400">{{ track.category }}</div>
+          </div>
+          <button
+            class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-xs text-slate-100"
+            @click="emit('stopTrack', track.id)"
+          >
+            Stop
+          </button>
         </div>
-        <button
-          class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-xs text-slate-100"
-          @click="emit('stopTrack', track.id)"
-        >
-          Stop
-        </button>
+        <label class="mt-2 flex items-center justify-between text-xs text-slate-300 mb-1">
+          <span>Track Volume</span>
+          <span>{{ track.volume }}%</span>
+        </label>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          class="w-full accent-cyan-400"
+          :value="track.volume"
+          @input="(event) => onTrackVolumeInput(track.id, event)"
+        />
       </article>
     </div>
   </section>
