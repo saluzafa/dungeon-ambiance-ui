@@ -51,6 +51,10 @@ const audioContextMenu = ref<{
   y: number
   audioId: string
 } | null>(null)
+const audioFilesListContextMenu = ref<{
+  x: number
+  y: number
+} | null>(null)
 
 const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
@@ -458,9 +462,14 @@ function closeAudioContextMenu(): void {
   audioContextMenu.value = null
 }
 
+function closeAudioFilesListContextMenu(): void {
+  audioFilesListContextMenu.value = null
+}
+
 function closeContextMenus(): void {
   closeDirectoryContextMenu()
   closeAudioContextMenu()
+  closeAudioFilesListContextMenu()
 }
 
 function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEvent): void {
@@ -525,6 +534,48 @@ function onAudioContextMenu(audio: AudioFileEntry, event: MouseEvent): void {
     y: clampedY,
     audioId: audio.id,
   }
+}
+
+function onAudioFilesListContextMenu(event: MouseEvent): void {
+  if (!props.selectedCollection || isSearchActive.value) {
+    return
+  }
+
+  event.preventDefault()
+  event.stopPropagation()
+
+  const menuWidth = 170
+  const menuHeight = 52
+  const padding = 8
+  const clampedX = Math.max(0, Math.min(event.clientX, window.innerWidth - menuWidth - padding))
+  const clampedY = Math.max(0, Math.min(event.clientY, window.innerHeight - menuHeight - padding))
+
+  closeDirectoryContextMenu()
+  closeAudioContextMenu()
+  audioFilesListContextMenu.value = {
+    x: clampedX,
+    y: clampedY,
+  }
+}
+
+function newFolderFromAudioFilesContextMenu(): void {
+  if (!props.selectedCollection) {
+    return
+  }
+
+  closeAudioFilesListContextMenu()
+  const enteredName = window.prompt('New folder name', newDirectoryName.value)
+  if (enteredName === null) {
+    return
+  }
+
+  const trimmed = enteredName.trim()
+  if (!trimmed) {
+    return
+  }
+
+  newDirectoryName.value = trimmed
+  createDirectory()
 }
 
 function editAudioFromContextMenu(): void {
@@ -702,6 +753,7 @@ watch(
       @drop="onDrop"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
+      @contextmenu="onAudioFilesListContextMenu"
     >
       <div
         v-if="!props.selectedCollection && !isSearchActive"
@@ -832,6 +884,27 @@ watch(
           @click="editAudioFromContextMenu"
         >
           Edit properties
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="audioFilesListContextMenu"
+      class="fixed inset-0 z-40"
+      @click="closeAudioFilesListContextMenu"
+      @contextmenu.prevent="closeAudioFilesListContextMenu"
+    >
+      <div
+        class="fixed z-50 min-w-[170px] rounded-lg border border-slate-600 bg-slate-900 p-1 shadow-xl"
+        :style="{ left: `${audioFilesListContextMenu.x}px`, top: `${audioFilesListContextMenu.y}px` }"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-100 hover:bg-slate-800"
+          @click="newFolderFromAudioFilesContextMenu"
+        >
+          New folder
         </button>
       </div>
     </div>
