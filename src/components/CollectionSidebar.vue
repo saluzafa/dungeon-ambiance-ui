@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { CollectionEntry } from '@/types/soundboard'
 
 const props = defineProps<{
@@ -19,9 +19,14 @@ const emit = defineEmits<{
 
 const newCollectionName = ref('')
 const newCollectionIconFile = ref<File | null>(null)
-const editingCollectionName = ref<string | null>(null)
-const editingCollectionTitle = ref('')
-const collectionTitleInputs = new Map<string, HTMLInputElement>()
+const configuringCollectionName = ref<string | null>(null)
+const configuringCollectionTitle = ref('')
+const configuringIconFile = ref<File | null>(null)
+const configuringIconAction = ref<'keep' | 'replace' | 'remove'>('keep')
+
+const configuringCollection = computed(() =>
+  props.collections.find((collection) => collection.name === configuringCollectionName.value) ?? null,
+)
 
 function onCreateCollection(): void {
   const name = newCollectionName.value.trim()
@@ -38,40 +43,48 @@ function onCollectionIconChange(event: Event): void {
   newCollectionIconFile.value = input.files?.[0] ?? null
 }
 
-function onExistingCollectionIconChange(collectionName: string, event: Event): void {
+function onConfigureIconChange(event: Event): void {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0] ?? null
-  emit('updateCollectionIcon', collectionName, file)
-  input.value = ''
+  configuringIconFile.value = file
+  configuringIconAction.value = file ? 'replace' : 'keep'
 }
 
-function startCollectionTitleEdit(collection: CollectionEntry): void {
-  editingCollectionName.value = collection.name
-  editingCollectionTitle.value = collection.title
-  void nextTick(() => {
-    const input = collectionTitleInputs.get(collection.name)
-    input?.focus()
-    input?.select()
-  })
+function openCollectionConfigure(collection: CollectionEntry): void {
+  configuringCollectionName.value = collection.name
+  configuringCollectionTitle.value = collection.title
+  configuringIconFile.value = null
+  configuringIconAction.value = 'keep'
 }
 
-function cancelCollectionTitleEdit(): void {
-  editingCollectionName.value = null
-  editingCollectionTitle.value = ''
+function closeCollectionConfigure(): void {
+  configuringCollectionName.value = null
+  configuringCollectionTitle.value = ''
+  configuringIconFile.value = null
+  configuringIconAction.value = 'keep'
 }
 
-function commitCollectionTitleEdit(collectionName: string): void {
-  const nextTitle = editingCollectionTitle.value.trim()
-  emit('updateCollectionTitle', collectionName, nextTitle)
-  cancelCollectionTitleEdit()
+function removeConfiguredCollectionIcon(): void {
+  configuringIconFile.value = null
+  configuringIconAction.value = 'remove'
 }
 
-function setCollectionTitleInput(collectionName: string, element: HTMLInputElement | null): void {
-  if (element) {
-    collectionTitleInputs.set(collectionName, element)
+function commitCollectionConfigure(): void {
+  if (!configuringCollection.value) {
     return
   }
-  collectionTitleInputs.delete(collectionName)
+
+  const collectionName = configuringCollection.value.name
+  const nextTitle = configuringCollectionTitle.value.trim()
+  emit('updateCollectionTitle', collectionName, nextTitle)
+
+  if (configuringIconAction.value === 'replace') {
+    emit('updateCollectionIcon', collectionName, configuringIconFile.value)
+  } else if (configuringIconAction.value === 'remove') {
+    emit('updateCollectionIcon', collectionName, null)
+  }
+
+  closeCollectionConfigure()
 }
 </script>
 
@@ -113,56 +126,109 @@ function setCollectionTitleInput(collectionName: string, element: HTMLInputEleme
     </div>
 
     <div class="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
-      <button
+      <div
         v-for="collection in props.collections"
         :key="collection.name"
-        class="w-full text-left p-3 rounded-lg border transition"
+        class="w-full p-3 rounded-lg border transition"
         :class="
           props.selectedCollectionName === collection.name
             ? 'border-sky-400 bg-slate-800'
             : 'border-slate-700 bg-slate-900/70 hover:bg-slate-800'
         "
-        @click="emit('selectCollection', collection.name)"
       >
         <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0 flex items-center gap-2">
-            <img
-              v-if="props.collectionIconUrls[collection.name]"
-              :src="props.collectionIconUrls[collection.name]"
-              :alt="`${collection.title} icon`"
-              class="h-6 w-6 rounded object-cover border border-slate-600 shrink-0"
-            />
-            <input
-              v-if="editingCollectionName === collection.name"
-              :ref="(element) => setCollectionTitleInput(collection.name, element as HTMLInputElement | null)"
-              v-model="editingCollectionTitle"
-              type="text"
-              class="w-full rounded bg-slate-700/80 border border-slate-500 px-2 py-1 text-sm font-medium"
-              @click.stop
-              @keydown.enter.prevent="commitCollectionTitleEdit(collection.name)"
-              @keydown.esc.prevent="cancelCollectionTitleEdit"
-              @blur="commitCollectionTitleEdit(collection.name)"
-            />
-            <span
-              v-else
-              class="font-medium truncate"
-              @dblclick.stop="startCollectionTitleEdit(collection)"
-            >
-              {{ collection.title }}
-            </span>
-          </div>
-          <span class="text-xs text-slate-300">{{ collection.audioFiles.length }} files</span>
+          <button class="flex-1 min-w-0 text-left" @click="emit('selectCollection', collection.name)">
+            <div class="min-w-0 flex items-center gap-2">
+              <img
+                v-if="props.collectionIconUrls[collection.name]"
+                :src="props.collectionIconUrls[collection.name]"
+                :alt="`${collection.title} icon`"
+                class="h-6 w-6 rounded object-cover border border-slate-600 shrink-0"
+              />
+              <span class="font-medium truncate">{{ collection.title }}</span>
+            </div>
+            <span class="text-xs text-slate-300">{{ collection.audioFiles.length }} files</span>
+          </button>
+          <button
+            class="shrink-0 px-2 py-1 rounded border border-slate-600 text-xs text-slate-200 hover:bg-slate-700"
+            @click.stop="openCollectionConfigure(collection)"
+          >
+            Configure
+          </button>
         </div>
-        <label class="mt-2 block text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer">
-          Update icon
-          <input
-            type="file"
-            accept="image/*"
-            class="hidden"
-            @change="(event) => onExistingCollectionIconChange(collection.name, event)"
-          />
-        </label>
-      </button>
+      </div>
     </div>
   </aside>
+
+  <div
+    v-if="configuringCollection"
+    class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm p-4 flex items-center justify-center"
+    @click.self="closeCollectionConfigure"
+  >
+    <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold tracking-wide">Configure Collection</h3>
+        <button class="text-xs text-slate-300 hover:text-slate-100" @click="closeCollectionConfigure">
+          Close
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <label class="text-xs uppercase tracking-wider text-slate-300">Title</label>
+        <input
+          v-model="configuringCollectionTitle"
+          type="text"
+          class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm"
+          placeholder="Collection title"
+        />
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs uppercase tracking-wider text-slate-300">Icon</label>
+        <div class="flex items-center gap-3">
+          <img
+            v-if="props.collectionIconUrls[configuringCollection.name] && configuringIconAction !== 'remove'"
+            :src="props.collectionIconUrls[configuringCollection.name]"
+            :alt="`${configuringCollection.title} icon`"
+            class="h-10 w-10 rounded object-cover border border-slate-600"
+          />
+          <span v-else class="h-10 w-10 rounded border border-dashed border-slate-600 bg-slate-800" />
+          <div class="min-w-0">
+            <div class="text-xs text-slate-300 truncate">
+              {{
+                configuringIconFile
+                  ? configuringIconFile.name
+                  : configuringIconAction === 'remove'
+                    ? 'Icon will be removed'
+                    : 'Current icon'
+              }}
+            </div>
+            <input type="file" accept="image/*" class="mt-1 text-xs text-slate-200" @change="onConfigureIconChange" />
+          </div>
+        </div>
+        <button
+          class="text-xs text-rose-300 hover:text-rose-200"
+          :disabled="!props.collectionIconUrls[configuringCollection.name] && !configuringIconFile"
+          @click="removeConfiguredCollectionIcon"
+        >
+          Remove icon
+        </button>
+      </div>
+
+      <div class="pt-2 flex items-center justify-end gap-2">
+        <button
+          class="px-3 py-2 rounded-lg border border-slate-600 text-sm text-slate-100 hover:bg-slate-800"
+          @click="closeCollectionConfigure"
+        >
+          Cancel
+        </button>
+        <button
+          class="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-900 font-semibold text-sm"
+          @click="commitCollectionConfigure"
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
 </template>
