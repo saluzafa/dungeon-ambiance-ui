@@ -13,6 +13,7 @@ const props = defineProps<{
   allCollections: CollectionEntry[]
   audioIconUrls: Record<string, string>
   activeTracks: ActiveTrack[]
+  currentDirectoryPath: string
 }>()
 
 const emit = defineEmits<{
@@ -31,6 +32,7 @@ const emit = defineEmits<{
   ]
   renameDirectory: [collectionName: string, directoryPath: string, newDirectoryName: string]
   deleteDirectory: [collectionName: string, directoryPath: string]
+  updateCurrentDirectoryPath: [directoryPath: string]
 }>()
 
 const selectedAudioId = ref<string | null>(null)
@@ -237,10 +239,34 @@ watch(
     selectedAudioId.value = null
     selectedAudioIds.value = []
     lastSelectedAudioId.value = null
-    currentDirectoryPath.value = ''
+    currentDirectoryPath.value = normalizePath(props.currentDirectoryPath)
     closeContextMenus()
   },
 )
+
+watch(
+  () => props.currentDirectoryPath,
+  (nextPath) => {
+    const normalizedNext = normalizePath(nextPath)
+    if (normalizePath(currentDirectoryPath.value) === normalizedNext) {
+      return
+    }
+    currentDirectoryPath.value = normalizedNext
+  },
+  { immediate: true },
+)
+
+watch(currentDirectoryPath, (nextPath) => {
+  const normalizedNext = normalizePath(nextPath)
+  if (normalizedNext !== nextPath) {
+    currentDirectoryPath.value = normalizedNext
+    return
+  }
+  if (normalizePath(props.currentDirectoryPath) === normalizedNext) {
+    return
+  }
+  emit('updateCurrentDirectoryPath', normalizedNext)
+})
 
 watch(
   () => props.selectedCollection?.directoryPaths.join('|') ?? '',

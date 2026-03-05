@@ -44,33 +44,77 @@ const {
 
 const collectionIconUrls = ref<Record<string, string>>({})
 const audioIconUrls = ref<Record<string, string>>({})
+const currentDirectoryPath = ref('')
 
 const rootFolderName = computed(() => rootHandle.value?.name ?? null)
 const hasRootFolder = computed(() => !!rootHandle.value)
 
-function readCollectionNameFromHash(): string | null {
+function normalizePath(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0 && segment !== '.')
+    .join('/')
+}
+
+function readViewStateFromHash(): { collectionName: string | null; directoryPath: string } {
   if (typeof window === 'undefined') {
-    return null
+    return {
+      collectionName: null,
+      directoryPath: '',
+    }
   }
 
   const raw = window.location.hash.replace(/^#/, '')
   if (!raw) {
-    return null
+    return {
+      collectionName: null,
+      directoryPath: '',
+    }
+  }
+
+  if (raw.includes('=')) {
+    const params = new URLSearchParams(raw)
+    return {
+      collectionName: params.get('collection'),
+      directoryPath: normalizePath(params.get('dir') ?? ''),
+    }
   }
 
   try {
-    return decodeURIComponent(raw)
+    return {
+      collectionName: decodeURIComponent(raw),
+      directoryPath: '',
+    }
   } catch {
-    return raw
+    return {
+      collectionName: raw,
+      directoryPath: '',
+    }
   }
 }
 
-function writeCollectionNameToHash(collectionName: string | null): void {
+function writeViewStateToHash(collectionName: string | null, directoryPath: string): void {
   if (typeof window === 'undefined') {
     return
   }
 
-  const nextHash = collectionName ? `#${encodeURIComponent(collectionName)}` : ''
+  const normalizedDirectoryPath = normalizePath(directoryPath)
+  const nextHash = (() => {
+    if (!collectionName) {
+      return ''
+    }
+
+    if (!normalizedDirectoryPath) {
+      return `#${encodeURIComponent(collectionName)}`
+    }
+
+    const params = new URLSearchParams()
+    params.set('collection', collectionName)
+    params.set('dir', normalizedDirectoryPath)
+    return `#${params.toString()}`
+  })()
+
   if (window.location.hash === nextHash) {
     return
   }
@@ -115,18 +159,27 @@ async function refreshCollectionIconUrls(): Promise<void> {
 }
 
 onMounted(async () => {
-  selectedCollectionName.value = readCollectionNameFromHash()
+  const viewState = readViewStateFromHash()
+  selectedCollectionName.value = viewState.collectionName
+  currentDirectoryPath.value = viewState.directoryPath
   await tryRestoreLastFolder()
 
   window.addEventListener('hashchange', onHashChange)
 })
 
 function onHashChange(): void {
-  selectedCollectionName.value = readCollectionNameFromHash()
+  const viewState = readViewStateFromHash()
+  selectedCollectionName.value = viewState.collectionName
+  currentDirectoryPath.value = viewState.directoryPath
 }
 
-watch(selectedCollectionName, (nextSelectedCollectionName) => {
-  writeCollectionNameToHash(nextSelectedCollectionName)
+watch(selectedCollectionName, () => {
+  writeViewStateToHash(selectedCollectionName.value, currentDirectoryPath.value)
+})
+
+watch(currentDirectoryPath, (nextDirectoryPath) => {
+  currentDirectoryPath.value = normalizePath(nextDirectoryPath)
+  writeViewStateToHash(selectedCollectionName.value, currentDirectoryPath.value)
 })
 
 watch(
@@ -170,7 +223,12 @@ onBeforeUnmount(() => {
           :selected-collection-name="selectedCollectionName"
           :root-folder-name="rootFolderName"
           @connect-folder="connectFolder"
-          @select-collection="(name) => (selectedCollectionName = name)"
+          @select-collection="
+            (name) => {
+              selectedCollectionName = name
+              currentDirectoryPath = ''
+            }
+          "
           @create-collection="(name, iconFile) => createCollection(name, iconFile)"
           @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
           @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
@@ -189,7 +247,9 @@ onBeforeUnmount(() => {
               :all-collections="collections"
               :audio-icon-urls="audioIconUrls"
               :active-tracks="activeTracks"
+              :current-directory-path="currentDirectoryPath"
               @play-audio="playAudio"
+              @update-current-directory-path="(directoryPath) => (currentDirectoryPath = directoryPath)"
               @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
               @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
               @delete-audio="(audioId) => deleteAudioFile(audioId)"
