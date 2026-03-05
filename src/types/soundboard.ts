@@ -37,8 +37,10 @@ export interface ActiveTrack {
   volume: number
   currentSeconds: number
   totalSeconds: number
-  audioElement: HTMLAudioElement
-  sourceUrl: string
+  audioElement: HTMLAudioElement | null
+  sourceUrl: string | null
+  outputGainNode?: GainNode | null
+  timingIntervalId?: number | null
   startedAt: number
   cleanup: () => void
 }

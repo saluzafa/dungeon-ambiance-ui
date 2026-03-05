@@ -116,6 +116,7 @@ function createTrackId(audioId: string): string {
 }
 
 export function useSoundboard() {
+  let webAudioContext: AudioContext | null = null
   const rootHandle = ref<FileSystemDirectoryHandle | null>(null)
   const collections = ref<CollectionEntry[]>([])
   const selectedCollectionName = ref<string | null>(null)
@@ -147,7 +148,103 @@ export function useSoundboard() {
   }
 
   function applyTrackOutputVolume(track: ActiveTrack): void {
-    track.audioElement.volume = (track.volume / 100) * (globalVolume.value / 100)
+    const outputVolume = (track.volume / 100) * (globalVolume.value / 100)
+    if (track.outputGainNode) {
+      track.outputGainNode.gain.value = outputVolume
+      return
+    }
+    if (track.audioElement) {
+      track.audioElement.volume = outputVolume
+    }
+  }
+
+  function getWebAudioContext(): AudioContext | null {
+    if (typeof AudioContext === 'undefined') {
+      return null
+    }
+    if (!webAudioContext) {
+      webAudioContext = new AudioContext()
+    }
+    return webAudioContext
+  }
+
+  function findNearestZeroCrossing(
+    channelData: Float32Array,
+    targetSample: number,
+    searchRadiusSamples: number,
+  ): number {
+    const minSample = Math.max(1, targetSample - searchRadiusSamples)
+    const maxSample = Math.min(channelData.length - 1, targetSample + searchRadiusSamples)
+    let bestSample = targetSample
+    let bestDistance = Number.POSITIVE_INFINITY
+
+    for (let i = minSample; i <= maxSample; i += 1) {
+      const previous = channelData[i - 1]
+      const current = channelData[i]
+      if (previous === undefined || current === undefined) {
+        continue
+      }
+      const crossesZero = (previous <= 0 && current >= 0) || (previous >= 0 && current <= 0)
+      if (!crossesZero) {
+        continue
+      }
+      const distance = Math.abs(i - targetSample)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        bestSample = i
+      }
+    }
+
+    return bestSample
+  }
+
+  function detectLeadingAndTrailingSilence(
+    buffer: AudioBuffer,
+    threshold = 0.0008,
+  ): { startSample: number; endSample: number } {
+    const channelCount = buffer.numberOfChannels
+    const length = buffer.length
+    if (channelCount < 1 || length < 2) {
+      return { startSample: 0, endSample: length }
+    }
+
+    let startSample = 0
+    let endSample = length
+    const channels = Array.from({ length: channelCount }, (_, index) => buffer.getChannelData(index))
+
+    for (let sample = 0; sample < length; sample += 1) {
+      let maxAbs = 0
+      for (const channel of channels) {
+        const value = Math.abs(channel[sample] ?? 0)
+        if (value > maxAbs) {
+          maxAbs = value
+        }
+      }
+      if (maxAbs >= threshold) {
+        startSample = sample
+        break
+      }
+    }
+
+    for (let sample = length - 1; sample >= 0; sample -= 1) {
+      let maxAbs = 0
+      for (const channel of channels) {
+        const value = Math.abs(channel[sample] ?? 0)
+        if (value > maxAbs) {
+          maxAbs = value
+        }
+      }
+      if (maxAbs >= threshold) {
+        endSample = sample + 1
+        break
+      }
+    }
+
+    if (endSample <= startSample) {
+      return { startSample: 0, endSample: length }
+    }
+
+    return { startSample, endSample }
   }
 
   function syncTrackTiming(trackId: string, element: HTMLAudioElement): void {
@@ -440,7 +537,7 @@ export function useSoundboard() {
       return
     }
 
-    track.audioElement.pause()
+    track.audioElement?.pause()
     track.cleanup()
     activeTracks.value = activeTracks.value.filter((item) => item.id !== trackId)
   }
@@ -474,23 +571,136 @@ export function useSoundboard() {
     }
 
     const file = await audio.fileHandle.getFile()
-    const sourceUrl = URL.createObjectURL(file)
-    const element = new Audio(sourceUrl)
     const trackId = createTrackId(audio.id)
-
     const start = audio.metadata.trimStart ?? 0
     const boundedStart = Math.max(0, start)
     const trackVolume = clampVolume(audio.metadata.volume ?? 100)
+    const end = audio.metadata.trimEnd
+
+    if (audio.metadata.infiniteLoop) {
+      const context = getWebAudioContext()
+      if (context) {
+        try {
+          if (context.state === 'suspended') {
+            await context.resume()
+          }
+
+          const buffer = await context.decodeAudioData(await file.arrayBuffer())
+          const sampleRate = buffer.sampleRate
+          const firstChannel = buffer.getChannelData(0)
+          const autoBounds =
+            audio.metadata.trimStart === null && audio.metadata.trimEnd === null
+              ? detectLeadingAndTrailingSilence(buffer)
+              : null
+          const requestedStart = autoBounds
+            ? autoBounds.startSample / sampleRate
+            : boundedStart
+          const requestedEnd =
+            end === null || end === undefined
+              ? (autoBounds ? autoBounds.endSample / sampleRate : buffer.duration)
+              : end
+
+          const rawLoopStart = Math.min(requestedStart, buffer.duration || requestedStart)
+          const rawLoopEndCandidate = Math.min(Math.max(requestedEnd, rawLoopStart), buffer.duration)
+          const rawLoopEnd = rawLoopEndCandidate > rawLoopStart ? rawLoopEndCandidate : buffer.duration
+
+          const zeroSearchRadiusSamples = Math.max(32, Math.round(sampleRate * 0.012))
+          const snappedStartSample = findNearestZeroCrossing(
+            firstChannel,
+            Math.max(1, Math.round(rawLoopStart * sampleRate)),
+            zeroSearchRadiusSamples,
+          )
+          const snappedEndSample = findNearestZeroCrossing(
+            firstChannel,
+            Math.max(1, Math.round(rawLoopEnd * sampleRate)),
+            zeroSearchRadiusSamples,
+          )
+          const loopStart = Math.max(0, snappedStartSample / sampleRate)
+          const loopEnd = Math.min(buffer.duration, snappedEndSample / sampleRate)
+
+          if (!(loopEnd > loopStart)) {
+            status.value = `Could not loop ${getAudioDisplayTitle(audio)} due to invalid trim range.`
+            return
+          }
+
+          const sourceNode = context.createBufferSource()
+          const gainNode = context.createGain()
+          sourceNode.buffer = buffer
+          sourceNode.loop = true
+          sourceNode.loopStart = loopStart
+          sourceNode.loopEnd = loopEnd
+          sourceNode.connect(gainNode)
+          gainNode.connect(context.destination)
+
+          const loopDuration = loopEnd - loopStart
+          const startAtContextSeconds = context.currentTime + 0.01
+          const fadeSeconds = Math.min(0.01, loopDuration / 4)
+          const initialVolume = (trackVolume / 100) * (globalVolume.value / 100)
+          gainNode.gain.setValueAtTime(0, startAtContextSeconds)
+          gainNode.gain.linearRampToValueAtTime(initialVolume, startAtContextSeconds + fadeSeconds)
+          sourceNode.start(startAtContextSeconds, loopStart)
+
+          const timingIntervalId = window.setInterval(() => {
+            const track = activeTracks.value.find((item) => item.id === trackId)
+            if (!track) {
+              return
+            }
+            const elapsedSeconds = Math.max(0, context.currentTime - startAtContextSeconds)
+            track.currentSeconds = loopStart + (elapsedSeconds % loopDuration)
+            track.totalSeconds = loopEnd
+          }, 100)
+
+          const cleanup = () => {
+            window.clearInterval(timingIntervalId)
+            try {
+              sourceNode.stop()
+            } catch {
+              // no-op; source may already be stopped
+            }
+            sourceNode.disconnect()
+            gainNode.disconnect()
+          }
+
+          activeTracks.value.push({
+            id: trackId,
+            audioId: audio.id,
+            title: `${
+              collections.value.find((collection) => collection.name === audio.collectionName)?.title ??
+              audio.collectionName
+            } / ${getAudioDisplayTitle(audio)}`,
+            category: audio.metadata.category,
+            volume: trackVolume,
+            currentSeconds: loopStart,
+            totalSeconds: loopEnd,
+            audioElement: null,
+            sourceUrl: null,
+            outputGainNode: gainNode,
+            timingIntervalId,
+            startedAt: Date.now(),
+            cleanup,
+          })
+
+          return
+        } catch {
+          // Fall back to HTMLAudioElement playback if Web Audio decode/play fails.
+        }
+      }
+    }
+
+    const sourceUrl = URL.createObjectURL(file)
+    const element = new Audio(sourceUrl)
 
     const onLoadedMetadata = () => {
       element.currentTime = Math.min(boundedStart, element.duration || boundedStart)
+      if (audio.metadata.infiniteLoop && (end === null || end === undefined)) {
+        element.loop = true
+      }
       syncTrackTiming(trackId, element)
       void element.play()
     }
 
     const onTimeUpdate = () => {
       syncTrackTiming(trackId, element)
-      const end = audio.metadata.trimEnd
       if (end === null || end === undefined) {
         return
       }
@@ -507,7 +717,7 @@ export function useSoundboard() {
     }
 
     const onEnded = () => {
-      if (audio.metadata.infiniteLoop && (audio.metadata.trimEnd === null || audio.metadata.trimEnd === undefined)) {
+      if (audio.metadata.infiniteLoop && (end === null || end === undefined)) {
         element.currentTime = boundedStart
         void element.play()
         return
@@ -539,6 +749,8 @@ export function useSoundboard() {
       totalSeconds: 0,
       audioElement: element,
       sourceUrl,
+      outputGainNode: null,
+      timingIntervalId: null,
       startedAt: Date.now(),
       cleanup,
     })
@@ -621,6 +833,10 @@ export function useSoundboard() {
 
   onBeforeUnmount(() => {
     stopAllTracks()
+    if (webAudioContext) {
+      void webAudioContext.close()
+      webAudioContext = null
+    }
   })
 
   watch(globalVolume, () => {
