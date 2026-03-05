@@ -37,6 +37,11 @@ const directoryContextMenu = ref<{
   directoryPath: string
   directoryName: string
 } | null>(null)
+const audioContextMenu = ref<{
+  x: number
+  y: number
+  audioId: string
+} | null>(null)
 
 const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
@@ -195,7 +200,7 @@ watch(
   () => {
     selectedAudioId.value = null
     currentDirectoryPath.value = ''
-    closeDirectoryContextMenu()
+    closeContextMenus()
   },
 )
 
@@ -215,7 +220,7 @@ watch(
     const exists = props.selectedCollection.directoryPaths.some((path) => normalizePath(path) === normalizedCurrent)
     if (!exists) {
       currentDirectoryPath.value = ''
-      closeDirectoryContextMenu()
+      closeContextMenus()
     }
   },
 )
@@ -340,6 +345,15 @@ function closeDirectoryContextMenu(): void {
   directoryContextMenu.value = null
 }
 
+function closeAudioContextMenu(): void {
+  audioContextMenu.value = null
+}
+
+function closeContextMenus(): void {
+  closeDirectoryContextMenu()
+  closeAudioContextMenu()
+}
+
 function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEvent): void {
   if (isSearchActive.value) {
     return
@@ -354,6 +368,7 @@ function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEv
   const clampedX = Math.max(0, Math.min(event.clientX, window.innerWidth - menuWidth - padding))
   const clampedY = Math.max(0, Math.min(event.clientY, window.innerHeight - menuHeight - padding))
 
+  closeAudioContextMenu()
   directoryContextMenu.value = {
     x: clampedX,
     y: clampedY,
@@ -382,13 +397,39 @@ function renameDirectoryFromContextMenu(): void {
   emit('renameDirectory', props.selectedCollection.name, selectedDirectory.directoryPath, trimmed)
 }
 
+function onAudioContextMenu(audio: AudioFileEntry, event: MouseEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+
+  const menuWidth = 170
+  const menuHeight = 52
+  const padding = 8
+  const clampedX = Math.max(0, Math.min(event.clientX, window.innerWidth - menuWidth - padding))
+  const clampedY = Math.max(0, Math.min(event.clientY, window.innerHeight - menuHeight - padding))
+
+  closeDirectoryContextMenu()
+  audioContextMenu.value = {
+    x: clampedX,
+    y: clampedY,
+    audioId: audio.id,
+  }
+}
+
+function editAudioFromContextMenu(): void {
+  if (!audioContextMenu.value) {
+    return
+  }
+  selectAudioForEdit(audioContextMenu.value.audioId)
+  closeAudioContextMenu()
+}
+
 function enterDirectory(directoryPath: string): void {
   currentDirectoryPath.value = normalizePath(directoryPath)
 }
 
 function goToDirectory(directoryPath: string): void {
   currentDirectoryPath.value = normalizePath(directoryPath)
-  closeDirectoryContextMenu()
+  closeContextMenus()
 }
 
 function goUpDirectory(): void {
@@ -400,7 +441,7 @@ function goUpDirectory(): void {
   const segments = normalizedCurrent.split('/')
   segments.pop()
   currentDirectoryPath.value = segments.join('/')
-  closeDirectoryContextMenu()
+  closeContextMenus()
 }
 
 function createDirectory(): void {
@@ -419,15 +460,15 @@ function createDirectory(): void {
 }
 
 onMounted(() => {
-  window.addEventListener('click', closeDirectoryContextMenu)
-  window.addEventListener('resize', closeDirectoryContextMenu)
-  window.addEventListener('scroll', closeDirectoryContextMenu, true)
+  window.addEventListener('click', closeContextMenus)
+  window.addEventListener('resize', closeContextMenus)
+  window.addEventListener('scroll', closeContextMenus, true)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('click', closeDirectoryContextMenu)
-  window.removeEventListener('resize', closeDirectoryContextMenu)
-  window.removeEventListener('scroll', closeDirectoryContextMenu, true)
+  window.removeEventListener('click', closeContextMenus)
+  window.removeEventListener('resize', closeContextMenus)
+  window.removeEventListener('scroll', closeContextMenus, true)
 })
 </script>
 
@@ -563,6 +604,7 @@ onBeforeUnmount(() => {
           ]"
           draggable="true"
           @dragstart="(event) => onCardDragStart(audio, event)"
+          @contextmenu="(event) => onAudioContextMenu(audio, event)"
         >
           <button
             type="button"
@@ -584,13 +626,6 @@ onBeforeUnmount(() => {
               {{ audio.metadata.category }}
               <span v-if="isSearchActive" class="text-slate-400">• {{ resolveCollectionTitle(audio.collectionName) }} {{ resolveAudioPathLabel(audio) }}</span>
             </div>
-          </button>
-          <button
-            type="button"
-            class="mt-2 w-full rounded-lg border border-cyan-500/60 bg-cyan-500/10 px-2 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20"
-            @click="selectAudioForEdit(audio.id)"
-          >
-            Edit properties
           </button>
         </article>
       </div>
@@ -619,6 +654,27 @@ onBeforeUnmount(() => {
           @click="renameDirectoryFromContextMenu"
         >
           Rename
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="audioContextMenu"
+      class="fixed inset-0 z-40"
+      @click="closeAudioContextMenu"
+      @contextmenu.prevent="closeAudioContextMenu"
+    >
+      <div
+        class="fixed z-50 min-w-[170px] rounded-lg border border-slate-600 bg-slate-900 p-1 shadow-xl"
+        :style="{ left: `${audioContextMenu.x}px`, top: `${audioContextMenu.y}px` }"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-100 hover:bg-slate-800"
+          @click="editAudioFromContextMenu"
+        >
+          Edit properties
         </button>
       </div>
     </div>
