@@ -710,7 +710,7 @@ watch(
         Create or select a collection to view audio files.
       </div>
 
-      <div v-else-if="hasVisibleItems" class="grid grid-cols-6 gap-3">
+      <div v-else-if="hasVisibleItems" class="grid grid-cols-8 gap-3">
         <article
           v-if="!isSearchActive"
           v-for="directory in visibleDirectories"

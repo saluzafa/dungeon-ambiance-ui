@@ -160,45 +160,48 @@ onBeforeUnmount(() => {
   <main class="min-h-screen w-full bg-[radial-gradient(circle_at_top,_#1f2a44_0%,_#0b1020_45%,_#05070f_100%)] text-slate-100 p-4 md:p-6">
     <div
       v-if="hasRootFolder"
-      class="mx-auto w-full grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4"
+      class="grid grid-cols-12 gap-4"
     >
-      <CollectionSidebar
-        :collections="collections"
-        :collection-icon-urls="collectionIconUrls"
-        :selected-collection-name="selectedCollectionName"
-        :root-folder-name="rootFolderName"
-        @connect-folder="connectFolder"
-        @select-collection="(name) => (selectedCollectionName = name)"
-        @create-collection="(name, iconFile) => createCollection(name, iconFile)"
-        @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
-        @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
-        @destroy-collection="(collectionName) => deleteCollection(collectionName)"
-        @move-audio-to-collection="
-          (audioIds, targetCollectionName) => moveAudioFilesToCollection(audioIds, targetCollectionName)
-        "
-      />
+      <div class="col-span-2">
+        <CollectionSidebar
+          :collections="collections"
+          :collection-icon-urls="collectionIconUrls"
+          :selected-collection-name="selectedCollectionName"
+          :root-folder-name="rootFolderName"
+          @connect-folder="connectFolder"
+          @select-collection="(name) => (selectedCollectionName = name)"
+          @create-collection="(name, iconFile) => createCollection(name, iconFile)"
+          @update-collection-icon="(collectionName, file) => setCollectionIcon(collectionName, file)"
+          @update-collection-title="(collectionName, title) => setCollectionTitle(collectionName, title)"
+          @destroy-collection="(collectionName) => deleteCollection(collectionName)"
+          @move-audio-to-collection="
+            (audioIds, targetCollectionName) => moveAudioFilesToCollection(audioIds, targetCollectionName)
+          "
+        />
+      </div>
 
-      <section class="min-h-0 grid grid-cols-12 gap-4">
-        <div class="col-span-9">
-          <AudioBrowser
-            :selected-collection="selectedCollection"
-            :all-collections="collections"
-            :audio-icon-urls="audioIconUrls"
-            :active-tracks="activeTracks"
-            @play-audio="playAudio"
-            @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
-            @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
-            @delete-audio="(audioId) => deleteAudioFile(audioId)"
-            @import-files="(collectionName, files, targetDirectoryPath) => importAudioFiles(collectionName, files, targetDirectoryPath)"
-            @move-audio-to-directory="
+      <section class="col-span-10">
+        <div class="grid grid-cols-12 gap-2">
+          <div class="col-span-10">
+            <AudioBrowser
+              :selected-collection="selectedCollection"
+              :all-collections="collections"
+              :audio-icon-urls="audioIconUrls"
+              :active-tracks="activeTracks"
+              @play-audio="playAudio"
+              @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
+              @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
+              @delete-audio="(audioId) => deleteAudioFile(audioId)"
+              @import-files="(collectionName, files, targetDirectoryPath) => importAudioFiles(collectionName, files, targetDirectoryPath)"
+              @move-audio-to-directory="
               (collectionName, audioIds, targetDirectoryPath) =>
                 moveAudioFilesToDirectory(collectionName, audioIds, targetDirectoryPath)
             "
-            @create-directory="
+              @create-directory="
               (collectionName, parentDirectoryPath, directoryName) =>
                 createCollectionSubDirectory(collectionName, parentDirectoryPath, directoryName)
             "
-            @create-directory-with-selected-audio="
+              @create-directory-with-selected-audio="
               (collectionName, parentDirectoryPath, directoryName, audioIds) =>
                 createCollectionSubDirectoryWithSelectedAudio(
                   collectionName,
@@ -207,24 +210,25 @@ onBeforeUnmount(() => {
                   audioIds,
                 )
             "
-            @rename-directory="
+              @rename-directory="
               (collectionName, directoryPath, newDirectoryName) =>
                 renameCollectionSubDirectory(collectionName, directoryPath, newDirectoryName)
             "
-          />
-        </div>
+            />
+          </div>
 
-        <div class="col-span-3">
-          <TrackDeck
-            :active-tracks="activeTracks"
-            :all-audio-files="allAudioFiles"
-            :global-volume="globalVolume"
-            @play-audio="playAudio"
-            @stop-track="stopTrack"
-            @stop-all="stopAllTracks"
-            @update-track-volume="(trackId, volume) => updateTrackVolume(trackId, volume)"
-            @update-global-volume="(volume) => setGlobalVolume(volume)"
-          />
+          <div class="col-span-2">
+            <TrackDeck
+              :active-tracks="activeTracks"
+              :all-audio-files="allAudioFiles"
+              :global-volume="globalVolume"
+              @play-audio="playAudio"
+              @stop-track="stopTrack"
+              @stop-all="stopAllTracks"
+              @update-track-volume="(trackId, volume) => updateTrackVolume(trackId, volume)"
+              @update-global-volume="(volume) => setGlobalVolume(volume)"
+            />
+          </div>
         </div>
       </section>
     </div>
