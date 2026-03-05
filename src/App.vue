@@ -32,7 +32,7 @@ const {
 const audioIconUrls = ref<Record<string, string>>({})
 
 const rootFolderName = computed(() => rootHandle.value?.name ?? null)
-const canInteract = computed(() => isFileSystemAccessSupported && !!rootHandle.value)
+const hasRootFolder = computed(() => !!rootHandle.value)
 
 async function refreshAudioIconUrls(): Promise<void> {
   for (const url of Object.values(audioIconUrls.value)) {
@@ -71,7 +71,10 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="min-h-screen w-full bg-[radial-gradient(circle_at_top,_#1f2a44_0%,_#0b1020_45%,_#05070f_100%)] text-slate-100 p-4 md:p-6">
-    <div class="mx-auto w-full max-w-[1280px] h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4">
+    <div
+      v-if="hasRootFolder"
+      class="mx-auto w-full max-w-[1280px] h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4"
+    >
       <CollectionSidebar
         :collections="collections"
         :selected-collection-name="selectedCollectionName"
@@ -102,10 +105,32 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
+    <section
+      v-else
+      class="mx-auto w-full max-w-2xl h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] flex items-center justify-center"
+    >
+      <div class="w-full rounded-2xl border border-slate-700 bg-slate-900/85 p-8 text-center shadow-xl backdrop-blur">
+        <h1 class="text-2xl font-semibold tracking-wide">Select a Local Folder</h1>
+        <p class="mt-3 text-sm text-slate-300">
+          Choose your soundboard folder to continue. The interface stays hidden until a folder is connected.
+        </p>
+        <button
+          class="mt-6 px-5 py-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-900 font-semibold text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+          :disabled="!isFileSystemAccessSupported || loading || restoring"
+          @click="connectFolder"
+        >
+          Select Folder
+        </button>
+        <p v-if="!isFileSystemAccessSupported" class="mt-4 text-xs text-amber-300">
+          This browser does not support the File System Access API.
+        </p>
+      </div>
+    </section>
+
     <div class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full border border-slate-600 bg-slate-900/80 text-xs backdrop-blur">
       {{ status }}
       <span v-if="loading || restoring" class="ml-2 text-sky-300">Loading…</span>
-      <span v-if="!canInteract" class="ml-2 text-amber-300">File System Access API required.</span>
+      <span v-if="!isFileSystemAccessSupported" class="ml-2 text-amber-300">File System Access API required.</span>
     </div>
   </main>
 </template>
