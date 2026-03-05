@@ -116,6 +116,13 @@ onBeforeUnmount(() => {
       />
 
       <section class="min-h-0 grid grid-rows-[1fr_auto] gap-4">
+        <TrackDeck
+          :active-tracks="activeTracks"
+          :all-audio-files="allAudioFiles"
+          @play-audio="playAudio"
+          @stop-track="stopTrack"
+          @stop-all="stopAllTracks"
+        />
         <AudioBrowser
           :selected-collection="selectedCollection"
           :audio-icon-urls="audioIconUrls"
@@ -123,14 +130,6 @@ onBeforeUnmount(() => {
           @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
           @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
           @import-files="(collectionName, files) => importAudioFiles(collectionName, files)"
-        />
-
-        <TrackDeck
-          :active-tracks="activeTracks"
-          :all-audio-files="allAudioFiles"
-          @play-audio="playAudio"
-          @stop-track="stopTrack"
-          @stop-all="stopAllTracks"
         />
       </section>
     </div>
