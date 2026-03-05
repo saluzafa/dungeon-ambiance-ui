@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ActiveTrack, AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
 
 interface DirectoryBrowserEntry {
@@ -31,7 +31,12 @@ const isDropOver = ref(false)
 const dragOverDirectoryPath = ref<string | null>(null)
 const currentDirectoryPath = ref('')
 const newDirectoryName = ref('')
-const renameDirectoryName = ref('')
+const directoryContextMenu = ref<{
+  x: number
+  y: number
+  directoryPath: string
+  directoryName: string
+} | null>(null)
 
 const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
@@ -190,7 +195,7 @@ watch(
   () => {
     selectedAudioId.value = null
     currentDirectoryPath.value = ''
-    renameDirectoryName.value = ''
+    closeDirectoryContextMenu()
   },
 )
 
@@ -210,7 +215,7 @@ watch(
     const exists = props.selectedCollection.directoryPaths.some((path) => normalizePath(path) === normalizedCurrent)
     if (!exists) {
       currentDirectoryPath.value = ''
-      renameDirectoryName.value = ''
+      closeDirectoryContextMenu()
     }
   },
 )
@@ -331,13 +336,59 @@ function onDirectoryDrop(directoryPath: string, event: DragEvent): void {
   emit('importFiles', props.selectedCollection.name, files, normalizePath(directoryPath))
 }
 
+function closeDirectoryContextMenu(): void {
+  directoryContextMenu.value = null
+}
+
+function onDirectoryContextMenu(directory: DirectoryBrowserEntry, event: MouseEvent): void {
+  if (isSearchActive.value) {
+    return
+  }
+
+  event.preventDefault()
+  event.stopPropagation()
+
+  const menuWidth = 170
+  const menuHeight = 52
+  const padding = 8
+  const clampedX = Math.max(0, Math.min(event.clientX, window.innerWidth - menuWidth - padding))
+  const clampedY = Math.max(0, Math.min(event.clientY, window.innerHeight - menuHeight - padding))
+
+  directoryContextMenu.value = {
+    x: clampedX,
+    y: clampedY,
+    directoryPath: normalizePath(directory.relativePath),
+    directoryName: directory.name,
+  }
+}
+
+function renameDirectoryFromContextMenu(): void {
+  if (!props.selectedCollection || !directoryContextMenu.value) {
+    return
+  }
+
+  const selectedDirectory = directoryContextMenu.value
+  closeDirectoryContextMenu()
+  const nextName = window.prompt('Rename folder', selectedDirectory.directoryName)
+  if (nextName === null) {
+    return
+  }
+
+  const trimmed = nextName.trim()
+  if (!trimmed || trimmed === selectedDirectory.directoryName) {
+    return
+  }
+
+  emit('renameDirectory', props.selectedCollection.name, selectedDirectory.directoryPath, trimmed)
+}
+
 function enterDirectory(directoryPath: string): void {
   currentDirectoryPath.value = normalizePath(directoryPath)
 }
 
 function goToDirectory(directoryPath: string): void {
   currentDirectoryPath.value = normalizePath(directoryPath)
-  renameDirectoryName.value = ''
+  closeDirectoryContextMenu()
 }
 
 function goUpDirectory(): void {
@@ -349,7 +400,7 @@ function goUpDirectory(): void {
   const segments = normalizedCurrent.split('/')
   segments.pop()
   currentDirectoryPath.value = segments.join('/')
-  renameDirectoryName.value = ''
+  closeDirectoryContextMenu()
 }
 
 function createDirectory(): void {
@@ -367,20 +418,17 @@ function createDirectory(): void {
   newDirectoryName.value = ''
 }
 
-function renameCurrentDirectory(): void {
-  if (!props.selectedCollection) {
-    return
-  }
+onMounted(() => {
+  window.addEventListener('click', closeDirectoryContextMenu)
+  window.addEventListener('resize', closeDirectoryContextMenu)
+  window.addEventListener('scroll', closeDirectoryContextMenu, true)
+})
 
-  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
-  const trimmed = renameDirectoryName.value.trim()
-  if (!normalizedCurrent || !trimmed) {
-    return
-  }
-
-  emit('renameDirectory', props.selectedCollection.name, normalizedCurrent, trimmed)
-  renameDirectoryName.value = ''
-}
+onBeforeUnmount(() => {
+  window.removeEventListener('click', closeDirectoryContextMenu)
+  window.removeEventListener('resize', closeDirectoryContextMenu)
+  window.removeEventListener('scroll', closeDirectoryContextMenu, true)
+})
 </script>
 
 <template>
@@ -416,17 +464,17 @@ function renameCurrentDirectory(): void {
         </button>
         <button
           type="button"
-          class="text-cyan-200 hover:text-cyan-100"
+          class="text-cyan-200 hover:text-cyan-100 cursor-pointer"
           :class="!props.selectedCollection || isSearchActive ? 'pointer-events-none opacity-50' : ''"
           @click="goToDirectory('')"
         >
-          /
+          Root
         </button>
         <template v-for="crumb in directoryBreadcrumbs" :key="crumb.path">
           <span>/</span>
           <button
             type="button"
-            class="text-cyan-200 hover:text-cyan-100 truncate"
+            class="text-cyan-200 hover:text-cyan-100 truncate cursor-pointer"
             :class="isSearchActive ? 'pointer-events-none opacity-50' : ''"
             @click="goToDirectory(crumb.path)"
           >
@@ -454,24 +502,6 @@ function renameCurrentDirectory(): void {
         </button>
       </div>
 
-      <div class="flex items-center gap-2">
-        <input
-          v-model="renameDirectoryName"
-          type="text"
-          class="w-52 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100"
-          placeholder="Rename current folder"
-          :disabled="!props.selectedCollection || isSearchActive || !currentDirectoryPath"
-          @keydown.enter.prevent="renameCurrentDirectory"
-        />
-        <button
-          type="button"
-          class="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
-          :disabled="!props.selectedCollection || isSearchActive || !currentDirectoryPath || !renameDirectoryName.trim()"
-          @click="renameCurrentDirectory"
-        >
-          Rename Folder
-        </button>
-      </div>
     </div>
 
     <div
@@ -502,6 +532,7 @@ function renameCurrentDirectory(): void {
           @dragover="(event) => onDirectoryDragOver(directory.relativePath, event)"
           @dragleave="() => onDirectoryDragLeave(directory.relativePath)"
           @drop="(event) => onDirectoryDrop(directory.relativePath, event)"
+          @contextmenu="(event) => onDirectoryContextMenu(directory, event)"
         >
           <button
             type="button"
@@ -568,6 +599,27 @@ function renameCurrentDirectory(): void {
         <span v-if="isSearchActive">No audio files found for "{{ searchQuery.trim() }}".</span>
         <span v-else-if="props.selectedCollection">This folder has no sub-directories or audio files yet.</span>
         <span v-else>Create or select a collection to view audio files.</span>
+      </div>
+    </div>
+
+    <div
+      v-if="directoryContextMenu"
+      class="fixed inset-0 z-40"
+      @click="closeDirectoryContextMenu"
+      @contextmenu.prevent="closeDirectoryContextMenu"
+    >
+      <div
+        class="fixed z-50 min-w-[170px] rounded-lg border border-slate-600 bg-slate-900 p-1 shadow-xl"
+        :style="{ left: `${directoryContextMenu.x}px`, top: `${directoryContextMenu.y}px` }"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="w-full rounded-md px-3 py-2 text-left text-sm text-slate-100 hover:bg-slate-800"
+          @click="renameDirectoryFromContextMenu"
+        >
+          Rename
+        </button>
       </div>
     </div>
 
