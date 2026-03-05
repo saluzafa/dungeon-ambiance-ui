@@ -13,6 +13,7 @@ export interface AudioMeta {
 export interface AudioFileEntry {
   id: string
   name: string
+  relativePath: string
   collectionName: string
   fileHandle: FileSystemFileHandle
   audioDirHandle: FileSystemDirectoryHandle
@@ -26,6 +27,7 @@ export interface CollectionEntry {
   iconImage: string | null
   dirHandle: FileSystemDirectoryHandle
   audioDirHandle: FileSystemDirectoryHandle
+  directoryPaths: string[]
   audioFiles: AudioFileEntry[]
 }
 

@@ -2,6 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import type { ActiveTrack, AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
 
+interface DirectoryBrowserEntry {
+  name: string
+  relativePath: string
+}
+
 const props = defineProps<{
   selectedCollection: CollectionEntry | null
   allCollections: CollectionEntry[]
@@ -14,12 +19,15 @@ const emit = defineEmits<{
   updateMeta: [audioId: string, patch: Partial<AudioMeta>]
   setAudioIcon: [audioId: string, file: File | null]
   deleteAudio: [audioId: string]
-  importFiles: [collectionName: string, files: File[]]
+  importFiles: [collectionName: string, files: File[], targetDirectoryPath: string]
+  createDirectory: [collectionName: string, parentDirectoryPath: string, directoryName: string]
 }>()
 
 const selectedAudioId = ref<string | null>(null)
 const searchQuery = ref('')
 const isDropOver = ref(false)
+const currentDirectoryPath = ref('')
+const newDirectoryName = ref('')
 
 const allAudioFiles = computed(() => props.allCollections.flatMap((collection) => collection.audioFiles))
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
@@ -35,11 +43,112 @@ const filteredAudioFiles = computed(() => {
     return title.includes(query) || audio.name.toLowerCase().includes(query) || collectionName.includes(query)
   })
 })
+
+const visibleDirectories = computed<DirectoryBrowserEntry[]>(() => {
+  if (!props.selectedCollection || isSearchActive.value) {
+    return []
+  }
+
+  const byPath = new Map<string, DirectoryBrowserEntry>()
+  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+  const prefix = normalizedCurrent ? `${normalizedCurrent}/` : ''
+
+  for (const directoryPath of props.selectedCollection.directoryPaths) {
+    const normalizedDir = normalizePath(directoryPath)
+    if (!normalizedDir) {
+      continue
+    }
+
+    let remainder = normalizedDir
+    if (normalizedCurrent) {
+      if (!normalizedDir.startsWith(prefix)) {
+        continue
+      }
+      remainder = normalizedDir.slice(prefix.length)
+      if (!remainder) {
+        continue
+      }
+    }
+
+    const childName = remainder.split('/')[0]
+    if (!childName) {
+      continue
+    }
+
+    const childPath = joinPath(normalizedCurrent, childName)
+    if (!byPath.has(childPath)) {
+      byPath.set(childPath, {
+        name: childName,
+        relativePath: childPath,
+      })
+    }
+  }
+
+  return Array.from(byPath.values()).sort((a, b) => a.name.localeCompare(b.name))
+})
+
+const visibleAudioFiles = computed<AudioFileEntry[]>(() => {
+  if (!props.selectedCollection || isSearchActive.value) {
+    return []
+  }
+
+  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+  return props.selectedCollection.audioFiles
+    .filter((audio) => normalizePath(audio.relativePath) === normalizedCurrent)
+    .sort((a, b) => a.name.localeCompare(b.name))
+})
+
 const selectedAudio = computed(() => allAudioFiles.value.find((audio) => audio.id === selectedAudioId.value) ?? null)
 const playingAudioIds = computed(() => new Set(props.activeTracks.map((track) => track.audioId)))
+const hasVisibleItems = computed(() => {
+  if (isSearchActive.value) {
+    return filteredAudioFiles.value.length > 0
+  }
+  return visibleDirectories.value.length > 0 || visibleAudioFiles.value.length > 0
+})
+
+const directoryBreadcrumbs = computed(() => {
+  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+  if (!normalizedCurrent) {
+    return [] as Array<{ label: string; path: string }>
+  }
+
+  const segments = normalizedCurrent.split('/')
+  return segments.map((label, index) => ({
+    label,
+    path: segments.slice(0, index + 1).join('/'),
+  }))
+})
+
+function normalizePath(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0 && segment !== '.')
+    .join('/')
+}
+
+function joinPath(parent: string, child: string): string {
+  const normalizedParent = normalizePath(parent)
+  const normalizedChild = normalizePath(child)
+  if (!normalizedParent) {
+    return normalizedChild
+  }
+  if (!normalizedChild) {
+    return normalizedParent
+  }
+  return `${normalizedParent}/${normalizedChild}`
+}
 
 function audioDisplayTitle(audio: AudioFileEntry): string {
   return audio.metadata.title?.trim() || audio.name
+}
+
+function resolveAudioPathLabel(audio: AudioFileEntry): string {
+  if (!audio.relativePath) {
+    return '/'
+  }
+  return `/${audio.relativePath}`
 }
 
 function isPlaying(audioId: string): boolean {
@@ -76,6 +185,27 @@ watch(
   () => props.selectedCollection?.name,
   () => {
     selectedAudioId.value = null
+    currentDirectoryPath.value = ''
+  },
+)
+
+watch(
+  () => props.selectedCollection?.directoryPaths.join('|') ?? '',
+  () => {
+    if (!props.selectedCollection) {
+      currentDirectoryPath.value = ''
+      return
+    }
+
+    const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+    if (!normalizedCurrent) {
+      return
+    }
+
+    const exists = props.selectedCollection.directoryPaths.some((path) => normalizePath(path) === normalizedCurrent)
+    if (!exists) {
+      currentDirectoryPath.value = ''
+    }
   },
 )
 
@@ -89,7 +219,7 @@ function onImportChange(event: Event): void {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? [])
   if (props.selectedCollection && files.length > 0) {
-    emit('importFiles', props.selectedCollection.name, files)
+    emit('importFiles', props.selectedCollection.name, files, normalizePath(currentDirectoryPath.value))
   }
   input.value = ''
 }
@@ -133,7 +263,7 @@ function onDrop(event: DragEvent): void {
     return
   }
   const files = Array.from(event.dataTransfer.files)
-  emit('importFiles', props.selectedCollection.name, files)
+  emit('importFiles', props.selectedCollection.name, files, normalizePath(currentDirectoryPath.value))
 }
 
 function onDragOver(event: DragEvent): void {
@@ -143,6 +273,40 @@ function onDragOver(event: DragEvent): void {
 
 function onDragLeave(): void {
   isDropOver.value = false
+}
+
+function enterDirectory(directoryPath: string): void {
+  currentDirectoryPath.value = normalizePath(directoryPath)
+}
+
+function goToDirectory(directoryPath: string): void {
+  currentDirectoryPath.value = normalizePath(directoryPath)
+}
+
+function goUpDirectory(): void {
+  const normalizedCurrent = normalizePath(currentDirectoryPath.value)
+  if (!normalizedCurrent) {
+    return
+  }
+
+  const segments = normalizedCurrent.split('/')
+  segments.pop()
+  currentDirectoryPath.value = segments.join('/')
+}
+
+function createDirectory(): void {
+  const trimmed = newDirectoryName.value.trim()
+  if (!props.selectedCollection || !trimmed) {
+    return
+  }
+
+  emit(
+    'createDirectory',
+    props.selectedCollection.name,
+    normalizePath(currentDirectoryPath.value),
+    trimmed,
+  )
+  newDirectoryName.value = ''
 }
 </script>
 
@@ -167,6 +331,57 @@ function onDragLeave(): void {
       </label>
     </header>
 
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2 text-sm text-slate-300 min-w-0">
+        <button
+          type="button"
+          class="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+          :disabled="!currentDirectoryPath || isSearchActive"
+          @click="goUpDirectory"
+        >
+          Up
+        </button>
+        <button
+          type="button"
+          class="text-cyan-200 hover:text-cyan-100"
+          :class="!props.selectedCollection || isSearchActive ? 'pointer-events-none opacity-50' : ''"
+          @click="goToDirectory('')"
+        >
+          /
+        </button>
+        <template v-for="crumb in directoryBreadcrumbs" :key="crumb.path">
+          <span>/</span>
+          <button
+            type="button"
+            class="text-cyan-200 hover:text-cyan-100 truncate"
+            :class="isSearchActive ? 'pointer-events-none opacity-50' : ''"
+            @click="goToDirectory(crumb.path)"
+          >
+            {{ crumb.label }}
+          </button>
+        </template>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input
+          v-model="newDirectoryName"
+          type="text"
+          class="w-52 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100"
+          placeholder="New folder name"
+          :disabled="!props.selectedCollection || isSearchActive"
+          @keydown.enter.prevent="createDirectory"
+        />
+        <button
+          type="button"
+          class="rounded-lg border border-cyan-500/60 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+          :disabled="!props.selectedCollection || isSearchActive || !newDirectoryName.trim()"
+          @click="createDirectory"
+        >
+          New Folder
+        </button>
+      </div>
+    </div>
+
     <div
       class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-dashed p-3"
       :class="isDropOver ? 'border-emerald-400 bg-emerald-400/10' : 'border-slate-700'"
@@ -181,9 +396,30 @@ function onDragLeave(): void {
         Create or select a collection to view audio files.
       </div>
 
-      <div v-else-if="filteredAudioFiles.length > 0" class="grid grid-cols-6 gap-3">
+      <div v-else-if="hasVisibleItems" class="grid grid-cols-6 gap-3">
         <article
-          v-for="audio in filteredAudioFiles"
+          v-if="!isSearchActive"
+          v-for="directory in visibleDirectories"
+          :key="directory.relativePath"
+          class="rounded-xl border p-3 bg-slate-900 hover:bg-slate-700/70 border-slate-700 transition-all duration-200"
+        >
+          <button
+            type="button"
+            class="w-full text-left"
+            @click="enterDirectory(directory.relativePath)"
+          >
+            <div class="aspect-square rounded-lg mb-2 bg-slate-700 overflow-hidden grid place-items-center">
+              <svg viewBox="0 0 24 24" class="h-10 w-10 text-amber-300" fill="currentColor" aria-hidden="true">
+                <path d="M10.5 4a1 1 0 0 1 .8.4l1.2 1.6H19a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4.5Z" />
+              </svg>
+            </div>
+            <div class="text-sm font-medium text-slate-100 truncate">{{ directory.name }}</div>
+            <div class="text-xs text-slate-300 mt-1">directory</div>
+          </button>
+        </article>
+
+        <article
+          v-for="audio in isSearchActive ? filteredAudioFiles : visibleAudioFiles"
           :key="audio.id"
           class="rounded-xl border p-3 transition-all duration-200"
           :class="[
@@ -215,7 +451,7 @@ function onDragLeave(): void {
             <div class="text-sm font-medium text-slate-100 truncate">{{ audioDisplayTitle(audio) }}</div>
             <div class="text-xs text-slate-300 mt-1">
               {{ audio.metadata.category }}
-              <span v-if="isSearchActive" class="text-slate-400">• {{ resolveCollectionTitle(audio.collectionName) }}</span>
+              <span v-if="isSearchActive" class="text-slate-400">• {{ resolveCollectionTitle(audio.collectionName) }} {{ resolveAudioPathLabel(audio) }}</span>
             </div>
           </button>
           <button
@@ -230,7 +466,7 @@ function onDragLeave(): void {
 
       <div v-else class="h-full grid place-items-center text-slate-400 text-sm">
         <span v-if="isSearchActive">No audio files found for "{{ searchQuery.trim() }}".</span>
-        <span v-else-if="props.selectedCollection">This collection has no audio files yet.</span>
+        <span v-else-if="props.selectedCollection">This folder has no sub-directories or audio files yet.</span>
         <span v-else>Create or select a collection to view audio files.</span>
       </div>
     </div>

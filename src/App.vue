@@ -21,6 +21,7 @@ const {
   tryRestoreLastFolder,
   createCollection,
   importAudioFiles,
+  createCollectionSubDirectory,
   setCollectionIcon,
   setCollectionTitle,
   deleteCollection,
@@ -183,7 +184,11 @@ onBeforeUnmount(() => {
             @update-meta="(audioId, patch) => updateAudioMeta(audioId, patch)"
             @set-audio-icon="(audioId, file) => setAudioIcon(audioId, file)"
             @delete-audio="(audioId) => deleteAudioFile(audioId)"
-            @import-files="(collectionName, files) => importAudioFiles(collectionName, files)"
+            @import-files="(collectionName, files, targetDirectoryPath) => importAudioFiles(collectionName, files, targetDirectoryPath)"
+            @create-directory="
+              (collectionName, parentDirectoryPath, directoryName) =>
+                createCollectionSubDirectory(collectionName, parentDirectoryPath, directoryName)
+            "
           />
         </div>
 

@@ -29,6 +29,30 @@ function metadataFileNameForAudio(fileName: string): string {
   return `${fileName}.json`
 }
 
+function normalizeRelativePath(path: string | null | undefined): string {
+  if (!path) {
+    return ''
+  }
+
+  return path
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0 && segment !== '.')
+    .join('/')
+}
+
+function joinRelativePath(parentPath: string, childName: string): string {
+  const normalizedParent = normalizeRelativePath(parentPath)
+  const normalizedChild = normalizeRelativePath(childName)
+  if (!normalizedParent) {
+    return normalizedChild
+  }
+  if (!normalizedChild) {
+    return normalizedParent
+  }
+  return `${normalizedParent}/${normalizedChild}`
+}
+
 function sanitizeAudioMeta(meta: Partial<AudioMeta> | null | undefined): AudioMeta {
   const category: AudioCategory =
     meta?.category === 'music' || meta?.category === 'effect' || meta?.category === 'sound'
@@ -136,6 +160,24 @@ async function ensureDirectory(
   create = true,
 ): Promise<FileSystemDirectoryHandle> {
   return parent.getDirectoryHandle(name, { create })
+}
+
+async function resolveRelativeDirectoryHandle(
+  rootDirHandle: FileSystemDirectoryHandle,
+  relativePath: string,
+  create = false,
+): Promise<FileSystemDirectoryHandle> {
+  const normalizedPath = normalizeRelativePath(relativePath)
+  if (!normalizedPath) {
+    return rootDirHandle
+  }
+
+  let current = rootDirHandle
+  const segments = normalizedPath.split('/')
+  for (const segment of segments) {
+    current = await current.getDirectoryHandle(segment, { create })
+  }
+  return current
 }
 
 async function hasFolderPermission(
@@ -329,32 +371,56 @@ export function useSoundboard() {
       const meta = await getTextFileJson<CollectionMeta>(dirHandle, COLLECTION_META_FILE)
       const audioDirHandle = await ensureDirectory(dirHandle, 'audio_files', true)
       const audioFiles: AudioFileEntry[] = []
+      const directoryPaths: string[] = []
 
-      for await (const [, child] of audioDirHandle.entries()) {
-        if (child.kind !== 'file') {
-          continue
+      async function walkAudioDirectory(
+        currentDirHandle: FileSystemDirectoryHandle,
+        currentRelativePath: string,
+      ): Promise<void> {
+        for await (const [, child] of currentDirHandle.entries()) {
+          if (child.kind === 'directory') {
+            const childDirHandle = child as FileSystemDirectoryHandle
+            const childRelativePath = joinRelativePath(currentRelativePath, childDirHandle.name)
+            directoryPaths.push(childRelativePath)
+            await walkAudioDirectory(childDirHandle, childRelativePath)
+            continue
+          }
+
+          if (child.kind !== 'file') {
+            continue
+          }
+          const fileHandle = child as FileSystemFileHandle
+          if (!AUDIO_EXTENSIONS.has(extname(fileHandle.name))) {
+            continue
+          }
+
+          const metadataFileName = metadataFileNameForAudio(fileHandle.name)
+          const rawMeta = await getTextFileJson<Partial<AudioMeta>>(currentDirHandle, metadataFileName)
+          const metadata = sanitizeAudioMeta(rawMeta)
+          const relativeAudioPath = joinRelativePath(currentRelativePath, fileHandle.name)
+
+          audioFiles.push({
+            id: `${dirHandle.name}/${relativeAudioPath}`,
+            name: fileHandle.name,
+            relativePath: currentRelativePath,
+            collectionName: dirHandle.name,
+            fileHandle,
+            audioDirHandle: currentDirHandle,
+            metadataFileName,
+            metadata,
+          })
         }
-        const fileHandle = child as FileSystemFileHandle
-        if (!AUDIO_EXTENSIONS.has(extname(fileHandle.name))) {
-          continue
-        }
-
-        const metadataFileName = metadataFileNameForAudio(fileHandle.name)
-        const rawMeta = await getTextFileJson<Partial<AudioMeta>>(audioDirHandle, metadataFileName)
-        const metadata = sanitizeAudioMeta(rawMeta)
-
-        audioFiles.push({
-          id: `${dirHandle.name}/${fileHandle.name}`,
-          name: fileHandle.name,
-          collectionName: dirHandle.name,
-          fileHandle,
-          audioDirHandle,
-          metadataFileName,
-          metadata,
-        })
       }
 
-      audioFiles.sort((a, b) => a.name.localeCompare(b.name))
+      await walkAudioDirectory(audioDirHandle, '')
+
+      directoryPaths.sort((a, b) => a.localeCompare(b))
+      audioFiles.sort((a, b) => {
+        if (a.relativePath !== b.relativePath) {
+          return a.relativePath.localeCompare(b.relativePath)
+        }
+        return a.name.localeCompare(b.name)
+      })
 
       nextCollections.push({
         name: dirHandle.name,
@@ -362,6 +428,7 @@ export function useSoundboard() {
         iconImage: meta?.iconImage ?? null,
         dirHandle,
         audioDirHandle,
+        directoryPaths,
         audioFiles,
       })
     }
@@ -475,6 +542,7 @@ export function useSoundboard() {
       iconImage: null,
       dirHandle,
       audioDirHandle: await ensureDirectory(dirHandle, 'audio_files', true),
+      directoryPaths: [],
       audioFiles: [],
     }
 
@@ -493,24 +561,62 @@ export function useSoundboard() {
     selectedCollectionName.value = trimmed
   }
 
-  async function importAudioFiles(collectionName: string, files: File[]): Promise<void> {
+  async function importAudioFiles(
+    collectionName: string,
+    files: File[],
+    targetDirectoryPath = '',
+  ): Promise<void> {
     const collection = collections.value.find((item) => item.name === collectionName)
     if (!collection || files.length === 0) {
       return
     }
 
+    const targetAudioDirHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      targetDirectoryPath,
+      true,
+    )
+
     for (const file of files) {
       if (!AUDIO_EXTENSIONS.has(extname(file.name))) {
         continue
       }
-      const handle = await collection.audioDirHandle.getFileHandle(file.name, { create: true })
+      const handle = await targetAudioDirHandle.getFileHandle(file.name, { create: true })
       const writable = await handle.createWritable()
       await writable.write(await file.arrayBuffer())
       await writable.close()
 
       const metaFileName = metadataFileNameForAudio(file.name)
-      await writeTextFileJson(collection.audioDirHandle, metaFileName, defaultAudioMeta)
+      await writeTextFileJson(targetAudioDirHandle, metaFileName, defaultAudioMeta)
     }
+
+    if (rootHandle.value) {
+      await loadCollections(rootHandle.value)
+    }
+  }
+
+  async function createCollectionSubDirectory(
+    collectionName: string,
+    parentDirectoryPath: string,
+    directoryName: string,
+  ): Promise<void> {
+    const collection = collections.value.find((item) => item.name === collectionName)
+    const trimmedDirectoryName = directoryName.trim()
+    if (!collection || !trimmedDirectoryName) {
+      return
+    }
+
+    const normalizedDirectoryName = normalizeRelativePath(trimmedDirectoryName)
+    if (!normalizedDirectoryName) {
+      return
+    }
+
+    const parentHandle = await resolveRelativeDirectoryHandle(
+      collection.audioDirHandle,
+      parentDirectoryPath,
+      true,
+    )
+    await resolveRelativeDirectoryHandle(parentHandle, normalizedDirectoryName, true)
 
     if (rootHandle.value) {
       await loadCollections(rootHandle.value)
@@ -1060,6 +1166,7 @@ export function useSoundboard() {
     tryRestoreLastFolder,
     createCollection,
     importAudioFiles,
+    createCollectionSubDirectory,
     setCollectionIcon,
     setCollectionTitle,
     deleteCollection,
