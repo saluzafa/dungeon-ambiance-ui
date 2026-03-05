@@ -1,0 +1,231 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { AudioFileEntry, AudioMeta, CollectionEntry } from '@/types/soundboard'
+
+const props = defineProps<{
+  selectedCollection: CollectionEntry | null
+  audioIconUrls: Record<string, string>
+}>()
+
+const emit = defineEmits<{
+  playAudio: [audio: AudioFileEntry]
+  updateMeta: [audioId: string, patch: Partial<AudioMeta>]
+  setAudioIcon: [audioId: string, file: File | null]
+  importFiles: [collectionName: string, files: File[]]
+}>()
+
+const selectedAudioId = ref<string | null>(null)
+const isDropOver = ref(false)
+
+const selectedAudio = computed(() =>
+  props.selectedCollection?.audioFiles.find((audio) => audio.id === selectedAudioId.value) ?? null,
+)
+
+function updateSelectedAudioMeta(patch: Partial<AudioMeta>): void {
+  if (!selectedAudio.value) {
+    return
+  }
+  emit('updateMeta', selectedAudio.value.id, patch)
+}
+
+function updateSelectedAudioCategory(value: string): void {
+  if (value !== 'music' && value !== 'effect' && value !== 'sound') {
+    return
+  }
+  updateSelectedAudioMeta({ category: value })
+}
+
+function onSelectedAudioIconChange(event: Event): void {
+  if (!selectedAudio.value) {
+    return
+  }
+  onAudioIconChange(selectedAudio.value.id, event)
+}
+
+watch(
+  () => props.selectedCollection?.name,
+  () => {
+    selectedAudioId.value = null
+  },
+)
+
+function onAudioIconChange(audioId: string, event: Event): void {
+  const input = event.target as HTMLInputElement
+  emit('setAudioIcon', audioId, input.files?.[0] ?? null)
+  input.value = ''
+}
+
+function onImportChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  if (props.selectedCollection && files.length > 0) {
+    emit('importFiles', props.selectedCollection.name, files)
+  }
+  input.value = ''
+}
+
+function onCardDragStart(audio: AudioFileEntry, event: DragEvent): void {
+  if (!event.dataTransfer) {
+    return
+  }
+  event.dataTransfer.effectAllowed = 'copy'
+  event.dataTransfer.setData('application/x-audio-id', audio.id)
+}
+
+function onDrop(event: DragEvent): void {
+  event.preventDefault()
+  isDropOver.value = false
+  if (!props.selectedCollection || !event.dataTransfer?.files?.length) {
+    return
+  }
+  const files = Array.from(event.dataTransfer.files)
+  emit('importFiles', props.selectedCollection.name, files)
+}
+
+function onDragOver(event: DragEvent): void {
+  event.preventDefault()
+  isDropOver.value = true
+}
+
+function onDragLeave(): void {
+  isDropOver.value = false
+}
+</script>
+
+<template>
+  <section class="bg-slate-800/90 rounded-2xl border border-slate-700 p-4 h-full flex flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <div>
+        <h3 class="text-xl font-semibold text-slate-100">
+          {{ props.selectedCollection?.name ?? 'Select a collection' }}
+        </h3>
+        <p class="text-sm text-slate-300">Tap to play instantly, drag cards to the track deck.</p>
+      </div>
+      <label class="px-3 py-2 rounded-lg bg-indigo-400 hover:bg-indigo-300 text-slate-900 text-sm font-semibold cursor-pointer">
+        Import Audio
+        <input type="file" accept="audio/*" multiple class="hidden" @change="onImportChange" />
+      </label>
+    </header>
+
+    <div
+      class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-dashed p-3"
+      :class="isDropOver ? 'border-emerald-400 bg-emerald-400/10' : 'border-slate-700'"
+      @drop="onDrop"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+    >
+      <div
+        v-if="!props.selectedCollection"
+        class="h-full grid place-items-center text-slate-400 text-sm"
+      >
+        Create or select a collection to view audio files.
+      </div>
+
+      <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+        <button
+          v-for="audio in props.selectedCollection.audioFiles"
+          :key="audio.id"
+          draggable="true"
+          class="text-left rounded-xl border p-3 transition"
+          :class="selectedAudioId === audio.id ? 'border-cyan-400 bg-slate-700' : 'border-slate-700 bg-slate-900 hover:bg-slate-700/70'"
+          @click="emit('playAudio', audio)"
+          @dblclick="selectedAudioId = audio.id"
+          @dragstart="(event) => onCardDragStart(audio, event)"
+        >
+          <div class="aspect-square rounded-lg mb-2 bg-slate-700 overflow-hidden grid place-items-center">
+            <img
+              v-if="props.audioIconUrls[audio.id]"
+              :src="props.audioIconUrls[audio.id]"
+              :alt="audio.name"
+              class="w-full h-full object-cover"
+            />
+            <span v-else class="text-xs text-slate-300 uppercase">{{ audio.metadata.category }}</span>
+          </div>
+          <div class="text-sm font-medium text-slate-100 truncate">{{ audio.name }}</div>
+          <div class="text-xs text-slate-300 mt-1">{{ audio.metadata.category }}</div>
+        </button>
+      </div>
+    </div>
+
+    <div v-if="selectedAudio" class="rounded-xl border border-slate-700 bg-slate-900/80 p-3 grid grid-cols-2 gap-3 text-sm text-slate-100">
+      <div class="col-span-2 flex items-center justify-between">
+        <p class="font-semibold truncate">Edit: {{ selectedAudio.name }}</p>
+        <label class="text-xs text-cyan-300 cursor-pointer">
+          Change icon
+          <input type="file" accept="image/*" class="hidden" @change="onSelectedAudioIconChange" />
+        </label>
+      </div>
+
+      <label class="space-y-1">
+        <span class="text-xs text-slate-300">Category</span>
+        <select
+          class="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1"
+          :value="selectedAudio.metadata.category"
+          @change="updateSelectedAudioCategory(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="music">music</option>
+          <option value="effect">effect</option>
+          <option value="sound">sound</option>
+        </select>
+      </label>
+
+      <label class="space-y-1">
+        <span class="text-xs text-slate-300">Volume ({{ selectedAudio.metadata.volume }}%)</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          :value="selectedAudio.metadata.volume"
+          class="w-full"
+          @input="updateSelectedAudioMeta({ volume: Number(($event.target as HTMLInputElement).value) })"
+        />
+      </label>
+
+      <label class="col-span-2 inline-flex items-center gap-2 text-slate-200">
+        <input
+          type="checkbox"
+          :checked="selectedAudio.metadata.infiniteLoop"
+          @change="updateSelectedAudioMeta({ infiniteLoop: ($event.target as HTMLInputElement).checked })"
+        />
+        Infinite loop
+      </label>
+
+      <label class="space-y-1">
+        <span class="text-xs text-slate-300">Trim start (seconds)</span>
+        <input
+          type="number"
+          min="0"
+          step="0.1"
+          class="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1"
+          :value="selectedAudio.metadata.trimStart ?? ''"
+          @input="
+            updateSelectedAudioMeta({
+              trimStart: ($event.target as HTMLInputElement).value
+                ? Number(($event.target as HTMLInputElement).value)
+                : null,
+            })
+          "
+        />
+      </label>
+
+      <label class="space-y-1">
+        <span class="text-xs text-slate-300">Trim end (seconds)</span>
+        <input
+          type="number"
+          min="0"
+          step="0.1"
+          class="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1"
+          :value="selectedAudio.metadata.trimEnd ?? ''"
+          @input="
+            updateSelectedAudioMeta({
+              trimEnd: ($event.target as HTMLInputElement).value
+                ? Number(($event.target as HTMLInputElement).value)
+                : null,
+            })
+          "
+        />
+      </label>
+    </div>
+  </section>
+</template>

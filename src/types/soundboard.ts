@@ -1,0 +1,39 @@
+export type AudioCategory = 'music' | 'effect' | 'sound'
+
+export interface AudioMeta {
+  iconImage: string | null
+  category: AudioCategory
+  infiniteLoop: boolean
+  trimStart: number | null
+  trimEnd: number | null
+  volume: number
+}
+
+export interface AudioFileEntry {
+  id: string
+  name: string
+  collectionName: string
+  fileHandle: FileSystemFileHandle
+  audioDirHandle: FileSystemDirectoryHandle
+  metadataFileName: string
+  metadata: AudioMeta
+}
+
+export interface CollectionEntry {
+  name: string
+  iconImage: string | null
+  dirHandle: FileSystemDirectoryHandle
+  audioDirHandle: FileSystemDirectoryHandle
+  audioFiles: AudioFileEntry[]
+}
+
+export interface ActiveTrack {
+  id: string
+  audioId: string
+  title: string
+  category: AudioCategory
+  audioElement: HTMLAudioElement
+  sourceUrl: string
+  startedAt: number
+  cleanup: () => void
+}
