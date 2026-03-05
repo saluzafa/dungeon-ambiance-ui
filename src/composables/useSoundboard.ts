@@ -610,9 +610,16 @@ export function useSoundboard() {
   }
 
   async function playAudio(audio: AudioFileEntry): Promise<void> {
-    if (
-      activeTracks.value.some((track) => track.audioId === audio.id)
-    ) {
+    const activeTrackIdsForAudio = activeTracks.value
+      .filter((track) => track.audioId === audio.id)
+      .map((track) => track.id)
+
+    if (activeTrackIdsForAudio.length > 0) {
+      if (audio.metadata.infiniteLoop) {
+        for (const trackId of activeTrackIdsForAudio) {
+          stopTrack(trackId)
+        }
+      }
       return
     }
 
